@@ -1,0 +1,9 @@
+.git
+.github
+.wrangler
+functions
+worker.js
+wrangler.jsonc
+.assetsignore
+README.md
+LICENSE
