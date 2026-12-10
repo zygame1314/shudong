@@ -10,7 +10,7 @@
     "binding": "ASSETS"
   },
   "vars": {
-    "CDN_DOMAIN": "shudong.zygame1314.site"
+    "CDN_DOMAIN": "shudong.zygame1314.com"
   },
   "d1_databases": [
     {
