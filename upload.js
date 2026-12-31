@@ -269,7 +269,13 @@ function showNotification(message, type = 'info') {
         cursor: pointer;
     `;
     const icon = type === 'success' ? 'fas fa-check-circle' : type === 'error' ? 'fas fa-exclamation-circle' : 'fas fa-info-circle';
-    notification.innerHTML = `<i class="${icon}" style="margin-right: 0.5rem;"></i>${message}`;
+    const iconEl = document.createElement('i');
+    iconEl.className = icon;
+    iconEl.style.marginRight = '0.5rem';
+    const messageSpan = document.createElement('span');
+    messageSpan.textContent = message ?? '';
+    notification.appendChild(iconEl);
+    notification.appendChild(messageSpan);
     container.appendChild(notification);
     setTimeout(() => {
         notification.style.transform = 'translateX(0)';
@@ -292,15 +298,19 @@ function showNotification(message, type = 'info') {
     });
 }
 function showUploadStatus(message, type = 'info') {
-    uploadStatus.innerHTML = `
-        <div class="status-message status-${type}">
-            <i class="${type === 'success' ? 'fas fa-check-circle' : type === 'error' ? 'fas fa-exclamation-circle' : 'fas fa-info-circle'}"></i>
-            <span>${message}</span>
-        </div>
-    `;
+    uploadStatus.textContent = '';
+    const statusDiv = document.createElement('div');
+    statusDiv.className = `status-message status-${type}`;
+    const iconEl = document.createElement('i');
+    iconEl.className = type === 'success' ? 'fas fa-check-circle' : type === 'error' ? 'fas fa-exclamation-circle' : 'fas fa-info-circle';
+    const messageSpan = document.createElement('span');
+    messageSpan.textContent = message ?? '';
+    statusDiv.appendChild(iconEl);
+    statusDiv.appendChild(messageSpan);
+    uploadStatus.appendChild(statusDiv);
     if (type === 'success') {
         setTimeout(() => {
-            uploadStatus.innerHTML = '';
+            uploadStatus.textContent = '';
         }, 5000);
     }
 }
