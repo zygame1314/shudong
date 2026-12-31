@@ -418,7 +418,77 @@ export async function onRequestDelete({ request, env, waitUntil }) {
     });
   }
 }
-export async function onRequestPut({ request, env }) {
+export const R2_COPY_CONCURRENCY = 6;
+export const R2_DELETE_CHUNK_SIZE = 1000;
+
+async function runWithConcurrency(items, concurrency, workerFn) {
+  if (!items || items.length === 0) return;
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  let nextIndex = 0;
+  let firstError = null;
+
+  const worker = async () => {
+    while (firstError === null) {
+      const currentIndex = nextIndex++;
+      if (currentIndex >= items.length) {
+        return;
+      }
+      try {
+        await workerFn(items[currentIndex], currentIndex);
+      } catch (error) {
+        if (firstError === null) {
+          firstError = error;
+        }
+        return;
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: limit }, () => worker()));
+  if (firstError !== null) {
+    throw firstError;
+  }
+}
+
+async function copyR2ObjectsInParallel(R2_BUCKET, r2ObjectsToCopy, concurrency = R2_COPY_CONCURRENCY) {
+  await runWithConcurrency(r2ObjectsToCopy, concurrency, async ({ source, destination }) => {
+    const head = await R2_BUCKET.head(source);
+    if (head) {
+      await R2_BUCKET.put(destination, null, {
+        copySource: source,
+        httpMetadata: head.httpMetadata
+      });
+    }
+  });
+}
+
+async function deleteR2KeysInChunks(R2_BUCKET, keys, chunkSize = R2_DELETE_CHUNK_SIZE) {
+  if (!keys || keys.length === 0) return;
+  for (let i = 0; i < keys.length; i += chunkSize) {
+    const chunk = keys.slice(i, i + chunkSize);
+    if (chunk.length > 0) {
+      await R2_BUCKET.delete(chunk);
+    }
+  }
+}
+
+async function scheduleR2Delete(R2_BUCKET, keys, waitUntil) {
+  if (!keys || keys.length === 0) return;
+  const deletePromise = deleteR2KeysInChunks(R2_BUCKET, keys).catch((error) => {
+    console.error('Error deleting old R2 keys in background:', error);
+  });
+  if (typeof waitUntil === 'function') {
+    waitUntil(deletePromise);
+  } else {
+    await deletePromise;
+  }
+}
+
+function replaceKeyPrefix(value, oldPrefix, newPrefix) {
+  return value.startsWith(oldPrefix) ? `${newPrefix}${value.slice(oldPrefix.length)}` : value;
+}
+
+export async function onRequestPut({ request, env, waitUntil }) {
   if (!verifyPassword(request, env)) {
     return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), {
       status: 401,
@@ -470,7 +540,7 @@ export async function onRequestPut({ request, env }) {
     if (!fileToRename) {
       return new Response(JSON.stringify({ success: false, error: 'Item not found in database' }), { status: 404, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
     }
-    const isDirectory = fileToRename.is_directory;
+    const isDirectory = Boolean(fileToRename.is_directory);
     const parentPath = fileToRename.parent_path;
     const newKey = `${parentPath}${newName}${isDirectory ? '/' : ''}`;
     if (isDirectory) {
@@ -479,26 +549,18 @@ export async function onRequestPut({ request, env }) {
       const r2ObjectsToCopy = [];
       const dbUpdates = [];
       for (const item of itemsToRename) {
-        const newSubKey = item.key.replace(key, newKey);
-        r2ObjectsToCopy.push({ source: item.key, destination: newSubKey });
-        const newSubParentPath = item.parent_path.replace(key, newKey);
+        const newSubKey = replaceKeyPrefix(item.key, key, newKey);
+        if (!item.is_directory) {
+          r2ObjectsToCopy.push({ source: item.key, destination: newSubKey });
+        }
+        const newSubParentPath = replaceKeyPrefix(item.parent_path, key, newKey);
         const newSubName = newSubKey.endsWith('/') ? newSubKey.slice(0, -1).split('/').pop() : newSubKey.split('/').pop();
         dbUpdates.push(DB.prepare('UPDATE files SET key = ?, name = ?, parent_path = ? WHERE key = ?').bind(newSubKey, newSubName, newSubParentPath, item.key));
       }
-      for (const { source, destination } of r2ObjectsToCopy) {
-        const head = await R2_BUCKET.head(source);
-        if (head) {
-          await R2_BUCKET.put(destination, null, {
-            copySource: source,
-            httpMetadata: head.httpMetadata
-          });
-        }
-      }
+      await copyR2ObjectsInParallel(R2_BUCKET, r2ObjectsToCopy);
       await DB.batch(dbUpdates);
       const keysToDelete = r2ObjectsToCopy.map(o => o.source);
-      if (keysToDelete.length > 0) {
-        await R2_BUCKET.delete(keysToDelete);
-      }
+      await scheduleR2Delete(R2_BUCKET, keysToDelete, waitUntil);
     } else {
       const head = await R2_BUCKET.head(key);
       if (head === null) {
@@ -508,9 +570,9 @@ export async function onRequestPut({ request, env }) {
         copySource: key,
         httpMetadata: head.httpMetadata
       });
-      await R2_BUCKET.delete(key);
       const stmt = DB.prepare('UPDATE files SET key = ?, name = ? WHERE key = ?');
       await stmt.bind(newKey, newName, key).run();
+      await scheduleR2Delete(R2_BUCKET, [key], waitUntil);
     }
     return new Response(JSON.stringify({ success: true, message: `Item renamed to ${newName}` }), {
       status: 200,
@@ -524,6 +586,88 @@ export async function onRequestPut({ request, env }) {
     });
   }
 }
+
+async function moveDirectoryItem({ sourceKey, newBaseKey, destinationPath, DB, R2_BUCKET }) {
+  const listStmt = DB.prepare('SELECT * FROM files WHERE key LIKE ?');
+  const { results: itemsToMove } = await listStmt.bind(`${sourceKey}%`).all();
+  const dbUpdates = [];
+  const r2ObjectsToCopy = [];
+  for (const item of itemsToMove) {
+    const newSubKey = replaceKeyPrefix(item.key, sourceKey, newBaseKey);
+    if (!item.is_directory) {
+      r2ObjectsToCopy.push({ source: item.key, destination: newSubKey });
+    }
+    let newParentPath;
+    if (item.key === sourceKey) {
+      newParentPath = destinationPath;
+    } else {
+      newParentPath = replaceKeyPrefix(item.parent_path, sourceKey, newBaseKey);
+    }
+    dbUpdates.push(DB.prepare('UPDATE files SET key = ?, parent_path = ? WHERE key = ?').bind(newSubKey, newParentPath, item.key));
+  }
+  await copyR2ObjectsInParallel(R2_BUCKET, r2ObjectsToCopy);
+  await DB.batch(dbUpdates);
+  return r2ObjectsToCopy.map(o => o.source);
+}
+
+async function flushPendingSingleFileMoves({ pendingFiles, destinationPath, DB, R2_BUCKET, results, allKeysToDelete }) {
+  if (pendingFiles.length === 0) return;
+  const batch = pendingFiles.splice(0, pendingFiles.length);
+  const copiedFiles = [];
+
+  await runWithConcurrency(batch, R2_COPY_CONCURRENCY, async (entry) => {
+    try {
+      const head = await R2_BUCKET.head(entry.sourceKey);
+      if (head === null) {
+        results[entry.index] = {
+          sourceKey: entry.sourceKey,
+          success: false,
+          status: 404,
+          error: 'File not found in R2',
+        };
+        return;
+      }
+      await R2_BUCKET.put(entry.newBaseKey, null, {
+        copySource: entry.sourceKey,
+        httpMetadata: head.httpMetadata
+      });
+      copiedFiles.push(entry);
+    } catch (error) {
+      console.error(`Error copying file ${entry.sourceKey}:`, error);
+      results[entry.index] = {
+        sourceKey: entry.sourceKey,
+        success: false,
+        status: 500,
+        error: 'Failed to move item.',
+      };
+    }
+  });
+
+  if (copiedFiles.length === 0) return;
+
+  for (const entry of copiedFiles) {
+    try {
+      const stmt = DB.prepare('UPDATE files SET key = ?, parent_path = ? WHERE key = ?');
+      await stmt.bind(entry.newBaseKey, destinationPath, entry.sourceKey).run();
+      allKeysToDelete.push(entry.sourceKey);
+      results[entry.index] = {
+        sourceKey: entry.sourceKey,
+        success: true,
+        status: 200,
+        newKey: entry.newBaseKey,
+      };
+    } catch (error) {
+      console.error(`Error updating database for file ${entry.sourceKey}:`, error);
+      results[entry.index] = {
+        sourceKey: entry.sourceKey,
+        success: false,
+        status: 500,
+        error: 'Failed to move item.',
+      };
+    }
+  }
+}
+
 export async function onRequestPost({ request, env, waitUntil }) {
   if (!verifyPassword(request, env)) {
     return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), {
@@ -540,13 +684,29 @@ export async function onRequestPost({ request, env, waitUntil }) {
       headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
-  const { sourceKey, destinationPath, adminPassword } = payload;
-  if (!sourceKey || destinationPath === undefined || !adminPassword) {
+  const { sourceKey, sourceKeys, destinationPath, adminPassword } = payload;
+  const isBatchRequest = sourceKeys !== undefined;
+
+  if (isBatchRequest) {
+    if (
+      !Array.isArray(sourceKeys) ||
+      sourceKeys.length === 0 ||
+      sourceKeys.some((k) => typeof k !== 'string' || k.length === 0) ||
+      destinationPath === undefined ||
+      !adminPassword
+    ) {
+      return new Response(JSON.stringify({ success: false, error: 'Missing sourceKeys, destinationPath, or admin password' }), {
+        status: 400,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
+  } else if (!sourceKey || destinationPath === undefined || !adminPassword) {
     return new Response(JSON.stringify({ success: false, error: 'Missing sourceKey, destinationPath, or admin password' }), {
       status: 400,
       headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
+
   const correctAdminPassword = env.ADMIN_PASSWORD;
   if (!correctAdminPassword) {
     console.error("Server config error: ADMIN_PASSWORD not set.");
@@ -570,13 +730,134 @@ export async function onRequestPost({ request, env, waitUntil }) {
       headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
+
+  if (isBatchRequest) {
+    try {
+      const results = new Array(sourceKeys.length);
+      const allKeysToDelete = [];
+      const pendingFiles = [];
+      const claimedDestinations = new Set();
+
+      for (let i = 0; i < sourceKeys.length; i++) {
+        const currentSourceKey = sourceKeys[i];
+        try {
+          const fileStmt = DB.prepare('SELECT * FROM files WHERE key = ?');
+          const itemToMove = await fileStmt.bind(currentSourceKey).first();
+          if (!itemToMove) {
+            results[i] = {
+              sourceKey: currentSourceKey,
+              success: false,
+              status: 404,
+              error: 'Item not found in database',
+            };
+            continue;
+          }
+          const isDirectory = Boolean(itemToMove.is_directory);
+          const itemName = itemToMove.name;
+          const newBaseKey = `${destinationPath}${itemName}${isDirectory ? '/' : ''}`;
+          if (newBaseKey === currentSourceKey) {
+            results[i] = {
+              sourceKey: currentSourceKey,
+              success: false,
+              status: 400,
+              error: 'Source and destination are the same.',
+            };
+            continue;
+          }
+          const destCheckStmt = DB.prepare('SELECT key FROM files WHERE key = ?');
+          const destExists = await destCheckStmt.bind(newBaseKey).first();
+          if (destExists || claimedDestinations.has(newBaseKey)) {
+            results[i] = {
+              sourceKey: currentSourceKey,
+              success: false,
+              status: 409,
+              error: 'An item with the same name already exists in the destination.',
+            };
+            continue;
+          }
+
+          claimedDestinations.add(newBaseKey);
+
+          if (isDirectory) {
+            await flushPendingSingleFileMoves({
+              pendingFiles,
+              destinationPath,
+              DB,
+              R2_BUCKET,
+              results,
+              allKeysToDelete,
+            });
+            const keysToDelete = await moveDirectoryItem({
+              sourceKey: currentSourceKey,
+              newBaseKey,
+              destinationPath,
+              DB,
+              R2_BUCKET,
+            });
+            allKeysToDelete.push(...keysToDelete);
+            results[i] = {
+              sourceKey: currentSourceKey,
+              success: true,
+              status: 200,
+              newKey: newBaseKey,
+            };
+          } else {
+            pendingFiles.push({
+              index: i,
+              sourceKey: currentSourceKey,
+              newBaseKey,
+            });
+          }
+        } catch (error) {
+          console.error(`Error moving item ${currentSourceKey}:`, error);
+          results[i] = {
+            sourceKey: currentSourceKey,
+            success: false,
+            status: 500,
+            error: 'Failed to move item.',
+          };
+        }
+      }
+
+      await flushPendingSingleFileMoves({
+        pendingFiles,
+        destinationPath,
+        DB,
+        R2_BUCKET,
+        results,
+        allKeysToDelete,
+      });
+
+      await scheduleR2Delete(R2_BUCKET, allKeysToDelete, waitUntil);
+
+      const successCount = results.filter(r => r && r.success).length;
+      const errorCount = results.length - successCount;
+      return new Response(JSON.stringify({
+        success: errorCount === 0,
+        message: `Moved ${successCount} of ${results.length} item(s) to ${destinationPath}`,
+        successCount,
+        errorCount,
+        results,
+      }), {
+        status: errorCount === 0 ? 200 : 207,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    } catch (error) {
+      console.error(`Error moving batch items:`, error);
+      return new Response(JSON.stringify({ success: false, error: 'Failed to move items.' }), {
+        status: 500,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
+  }
+
   try {
     const fileStmt = DB.prepare('SELECT * FROM files WHERE key = ?');
     const itemToMove = await fileStmt.bind(sourceKey).first();
     if (!itemToMove) {
       return new Response(JSON.stringify({ success: false, error: 'Item not found in database' }), { status: 404, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
     }
-    const isDirectory = itemToMove.is_directory;
+    const isDirectory = Boolean(itemToMove.is_directory);
     const itemName = itemToMove.name;
     const newBaseKey = `${destinationPath}${itemName}${isDirectory ? '/' : ''}`;
     if (newBaseKey === sourceKey) {
@@ -588,35 +869,14 @@ export async function onRequestPost({ request, env, waitUntil }) {
       return new Response(JSON.stringify({ success: false, error: 'An item with the same name already exists in the destination.' }), { status: 409, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
     }
     if (isDirectory) {
-      const listStmt = DB.prepare('SELECT * FROM files WHERE key LIKE ?');
-      const { results: itemsToMove } = await listStmt.bind(`${sourceKey}%`).all();
-      const dbUpdates = [];
-      const r2ObjectsToCopy = [];
-      for (const item of itemsToMove) {
-        const newSubKey = item.key.replace(sourceKey, newBaseKey);
-        r2ObjectsToCopy.push({ source: item.key, destination: newSubKey });
-        let newParentPath;
-        if (item.key === sourceKey) {
-          newParentPath = destinationPath;
-        } else {
-          newParentPath = item.parent_path.replace(sourceKey, newBaseKey);
-        }
-        dbUpdates.push(DB.prepare('UPDATE files SET key = ?, parent_path = ? WHERE key = ?').bind(newSubKey, newParentPath, item.key));
-      }
-      for (const { source, destination } of r2ObjectsToCopy) {
-        const head = await R2_BUCKET.head(source);
-        if (head) {
-          await R2_BUCKET.put(destination, null, {
-            copySource: source,
-            httpMetadata: head.httpMetadata
-          });
-        }
-      }
-      await DB.batch(dbUpdates);
-      const keysToDelete = r2ObjectsToCopy.map(o => o.source);
-      if (keysToDelete.length > 0) {
-        waitUntil(R2_BUCKET.delete(keysToDelete));
-      }
+      const keysToDelete = await moveDirectoryItem({
+        sourceKey,
+        newBaseKey,
+        destinationPath,
+        DB,
+        R2_BUCKET,
+      });
+      await scheduleR2Delete(R2_BUCKET, keysToDelete, waitUntil);
     } else {
       const head = await R2_BUCKET.head(sourceKey);
       if (head === null) {
@@ -626,9 +886,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
         copySource: sourceKey,
         httpMetadata: head.httpMetadata
       });
-      await R2_BUCKET.delete(sourceKey);
       const stmt = DB.prepare('UPDATE files SET key = ?, parent_path = ? WHERE key = ?');
       await stmt.bind(newBaseKey, destinationPath, sourceKey).run();
+      await scheduleR2Delete(R2_BUCKET, [sourceKey], waitUntil);
     }
     return new Response(JSON.stringify({ success: true, message: `Item successfully moved to ${destinationPath}` }), {
       status: 200,

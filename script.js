@@ -1363,33 +1363,36 @@ async function handleBatchMove() {
         if (!password) {
             throw new Error("无法移动：未获取到验证口令。请重新验证。");
         }
+        const response = await fetch(`${FILES_API_URL}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${password}`,
+            },
+            body: JSON.stringify({
+                sourceKeys: keysToMove,
+                destinationPath: destinationPath,
+                adminPassword: adminPass
+            }),
+        });
+        const result = await response.json();
+        if (!Array.isArray(result.results)) {
+            if (!response.ok || !result.success) {
+                throw new Error(result.error || '批量移动失败，请检查管理员密码或目标路径。');
+            }
+        }
         let successCount = 0;
         let errorCount = 0;
         const errors = [];
-        for (const key of keysToMove) {
-            try {
-                const response = await fetch(`${FILES_API_URL}`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${password}`,
-                    },
-                    body: JSON.stringify({
-                        sourceKey: key,
-                        destinationPath: destinationPath,
-                        adminPassword: adminPass
-                    }),
-                });
-                const result = await response.json();
-                if (!response.ok || !result.success) {
-                    errorCount++;
-                    errors.push(`- ${key.split('/').pop()}: ${result.error || '未知错误'}`);
-                } else {
-                    successCount++;
-                }
-            } catch (e) {
+        const itemResults = Array.isArray(result.results) ? result.results : [];
+        for (const itemResult of itemResults) {
+            if (itemResult && itemResult.success) {
+                successCount++;
+            } else {
                 errorCount++;
-                errors.push(`- ${key.split('/').pop()}: ${e.message}`);
+                const rawKey = itemResult?.sourceKey || '';
+                const displayName = (rawKey.endsWith('/') ? rawKey.slice(0, -1) : rawKey).split('/').pop() || rawKey;
+                errors.push(`- ${displayName}: ${itemResult?.error || '未知错误'}`);
             }
         }
         if (errorCount > 0) {
