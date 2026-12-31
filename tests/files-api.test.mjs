@@ -36,9 +36,15 @@ function createMockD1(initialRows = []) {
       return { first: row ? { key: row.key } : null, results: row ? [{ key: row.key }] : [] };
     }
 
-    if (normalized === 'SELECT * FROM files WHERE key LIKE ?') {
+    if (
+      normalized === 'SELECT * FROM files WHERE key LIKE ?' ||
+      normalized === "SELECT * FROM files WHERE key LIKE ? ESCAPE '\\'"
+    ) {
       const pattern = params[0];
-      const prefix = pattern.endsWith('%') ? pattern.slice(0, -1) : pattern;
+      const rawPrefix = pattern.endsWith('%') ? pattern.slice(0, -1) : pattern;
+      const prefix = normalized.includes("ESCAPE '\\'")
+        ? rawPrefix.replace(/\\([%_\\])/g, '$1')
+        : rawPrefix;
       const matched = [];
       for (const row of rows.values()) {
         if (row.key.startsWith(prefix)) {

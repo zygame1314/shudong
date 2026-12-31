@@ -1,3 +1,10 @@
+import {
+  escapeLikePattern,
+  isValidDestinationPath,
+  isValidKey,
+  isValidNameSegment,
+} from './key-utils.js';
+
 const addCorsHeaders = (headers = {}) => {
   const allowedOrigin = '*';
   return {
@@ -183,11 +190,11 @@ export async function onRequestGet({ request, env }) {
         }
       }
       if (!useFTS || !ftsSuccess) {
-          const searchCondition = `%${searchTerm}%`;
-          const countStmt = DB.prepare('SELECT COUNT(*) as total FROM files WHERE name LIKE ?');
+          const searchCondition = `%${escapeLikePattern(searchTerm)}%`;
+          const countStmt = DB.prepare("SELECT COUNT(*) as total FROM files WHERE name LIKE ? ESCAPE '\\'");
           const { total } = await countStmt.bind(searchCondition).first();
           totalItems = total;
-          const searchStmt = DB.prepare('SELECT key, name, size, uploaded, is_directory, parent_path, downloads FROM files WHERE name LIKE ? ORDER BY is_directory DESC, name ASC LIMIT ? OFFSET ?');
+          const searchStmt = DB.prepare("SELECT key, name, size, uploaded, is_directory, parent_path, downloads FROM files WHERE name LIKE ? ESCAPE '\\' ORDER BY is_directory DESC, name ASC LIMIT ? OFFSET ?");
           const { results } = await searchStmt.bind(searchCondition, limit, offset).all();
           filesResults = results;
       }
@@ -511,6 +518,12 @@ export async function onRequestPut({ request, env, waitUntil }) {
       headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
+  if (!isValidKey(key) || !isValidNameSegment(newName)) {
+    return new Response(JSON.stringify({ success: false, error: 'Invalid key or newName' }), {
+      status: 400,
+      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+    });
+  }
   const correctAdminPassword = env.ADMIN_PASSWORD;
   if (!correctAdminPassword) {
     console.error("Server config error: ADMIN_PASSWORD not set.");
@@ -543,14 +556,24 @@ export async function onRequestPut({ request, env, waitUntil }) {
     const isDirectory = Boolean(fileToRename.is_directory);
     const parentPath = fileToRename.parent_path;
     const newKey = `${parentPath}${newName}${isDirectory ? '/' : ''}`;
+    if (newKey === key) {
+      return new Response(JSON.stringify({ success: false, error: 'Source and destination are the same.' }), {
+        status: 400,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
     if (isDirectory) {
-      const listStmt = DB.prepare('SELECT * FROM files WHERE key LIKE ?');
-      const { results: itemsToRename } = await listStmt.bind(`${key}%`).all();
+      const escapedPrefix = `${escapeLikePattern(key)}%`;
+      const listStmt = DB.prepare("SELECT * FROM files WHERE key LIKE ? ESCAPE '\\'");
+      const { results: itemsToRename } = await listStmt.bind(escapedPrefix).all();
       const r2ObjectsToCopy = [];
       const dbUpdates = [];
       for (const item of itemsToRename) {
+        if (!item.key.startsWith(key)) {
+          continue;
+        }
         const newSubKey = replaceKeyPrefix(item.key, key, newKey);
-        if (!item.is_directory) {
+        if (!item.is_directory && item.key !== newSubKey) {
           r2ObjectsToCopy.push({ source: item.key, destination: newSubKey });
         }
         const newSubParentPath = replaceKeyPrefix(item.parent_path, key, newKey);
@@ -558,8 +581,12 @@ export async function onRequestPut({ request, env, waitUntil }) {
         dbUpdates.push(DB.prepare('UPDATE files SET key = ?, name = ?, parent_path = ? WHERE key = ?').bind(newSubKey, newSubName, newSubParentPath, item.key));
       }
       await copyR2ObjectsInParallel(R2_BUCKET, r2ObjectsToCopy);
-      await DB.batch(dbUpdates);
-      const keysToDelete = r2ObjectsToCopy.map(o => o.source);
+      if (dbUpdates.length > 0) {
+        await DB.batch(dbUpdates);
+      }
+      const keysToDelete = r2ObjectsToCopy
+        .filter(o => o.source !== o.destination)
+        .map(o => o.source);
       await scheduleR2Delete(R2_BUCKET, keysToDelete, waitUntil);
     } else {
       const head = await R2_BUCKET.head(key);
@@ -572,7 +599,9 @@ export async function onRequestPut({ request, env, waitUntil }) {
       });
       const stmt = DB.prepare('UPDATE files SET key = ?, name = ? WHERE key = ?');
       await stmt.bind(newKey, newName, key).run();
-      await scheduleR2Delete(R2_BUCKET, [key], waitUntil);
+      if (key !== newKey) {
+        await scheduleR2Delete(R2_BUCKET, [key], waitUntil);
+      }
     }
     return new Response(JSON.stringify({ success: true, message: `Item renamed to ${newName}` }), {
       status: 200,
@@ -588,13 +617,17 @@ export async function onRequestPut({ request, env, waitUntil }) {
 }
 
 async function moveDirectoryItem({ sourceKey, newBaseKey, destinationPath, DB, R2_BUCKET }) {
-  const listStmt = DB.prepare('SELECT * FROM files WHERE key LIKE ?');
-  const { results: itemsToMove } = await listStmt.bind(`${sourceKey}%`).all();
+  const escapedPrefix = `${escapeLikePattern(sourceKey)}%`;
+  const listStmt = DB.prepare("SELECT * FROM files WHERE key LIKE ? ESCAPE '\\'");
+  const { results: itemsToMove } = await listStmt.bind(escapedPrefix).all();
   const dbUpdates = [];
   const r2ObjectsToCopy = [];
   for (const item of itemsToMove) {
+    if (!item.key.startsWith(sourceKey)) {
+      continue;
+    }
     const newSubKey = replaceKeyPrefix(item.key, sourceKey, newBaseKey);
-    if (!item.is_directory) {
+    if (!item.is_directory && item.key !== newSubKey) {
       r2ObjectsToCopy.push({ source: item.key, destination: newSubKey });
     }
     let newParentPath;
@@ -606,8 +639,12 @@ async function moveDirectoryItem({ sourceKey, newBaseKey, destinationPath, DB, R
     dbUpdates.push(DB.prepare('UPDATE files SET key = ?, parent_path = ? WHERE key = ?').bind(newSubKey, newParentPath, item.key));
   }
   await copyR2ObjectsInParallel(R2_BUCKET, r2ObjectsToCopy);
-  await DB.batch(dbUpdates);
-  return r2ObjectsToCopy.map(o => o.source);
+  if (dbUpdates.length > 0) {
+    await DB.batch(dbUpdates);
+  }
+  return r2ObjectsToCopy
+    .filter(o => o.source !== o.destination)
+    .map(o => o.source);
 }
 
 async function flushPendingSingleFileMoves({ pendingFiles, destinationPath, DB, R2_BUCKET, results, allKeysToDelete }) {
@@ -700,11 +737,25 @@ export async function onRequestPost({ request, env, waitUntil }) {
         headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
       });
     }
-  } else if (!sourceKey || destinationPath === undefined || !adminPassword) {
-    return new Response(JSON.stringify({ success: false, error: 'Missing sourceKey, destinationPath, or admin password' }), {
-      status: 400,
-      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
-    });
+    if (!isValidDestinationPath(destinationPath) || sourceKeys.some((k) => !isValidKey(k))) {
+      return new Response(JSON.stringify({ success: false, error: 'Invalid sourceKeys or destinationPath' }), {
+        status: 400,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
+  } else {
+    if (!sourceKey || destinationPath === undefined || !adminPassword) {
+      return new Response(JSON.stringify({ success: false, error: 'Missing sourceKey, destinationPath, or admin password' }), {
+        status: 400,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
+    if (!isValidKey(sourceKey) || !isValidDestinationPath(destinationPath)) {
+      return new Response(JSON.stringify({ success: false, error: 'Invalid sourceKey or destinationPath' }), {
+        status: 400,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
   }
 
   const correctAdminPassword = env.ADMIN_PASSWORD;
@@ -754,6 +805,15 @@ export async function onRequestPost({ request, env, waitUntil }) {
           }
           const isDirectory = Boolean(itemToMove.is_directory);
           const itemName = itemToMove.name;
+          if (isDirectory && destinationPath.startsWith(currentSourceKey)) {
+            results[i] = {
+              sourceKey: currentSourceKey,
+              success: false,
+              status: 400,
+              error: 'Cannot move a directory into itself or its subdirectory.',
+            };
+            continue;
+          }
           const newBaseKey = `${destinationPath}${itemName}${isDirectory ? '/' : ''}`;
           if (newBaseKey === currentSourceKey) {
             results[i] = {
@@ -859,6 +919,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
     }
     const isDirectory = Boolean(itemToMove.is_directory);
     const itemName = itemToMove.name;
+    if (isDirectory && destinationPath.startsWith(sourceKey)) {
+      return new Response(JSON.stringify({ success: false, error: 'Cannot move a directory into itself or its subdirectory.' }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
+    }
     const newBaseKey = `${destinationPath}${itemName}${isDirectory ? '/' : ''}`;
     if (newBaseKey === sourceKey) {
       return new Response(JSON.stringify({ success: false, error: 'Source and destination are the same.' }), { status: 400, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
