@@ -1,3 +1,5 @@
+import { validateAndCanonicalizeUpload } from './_mime.js';
+
 const addCorsHeaders = (headers = {}) => {
   const allowedOrigin = '*';
   return {
@@ -101,9 +103,22 @@ export async function onRequestPost({ request, env, waitUntil }) {
         headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
       });
     }
+    const fileBuffer = await file.arrayBuffer();
+    const mimeValidation = validateAndCanonicalizeUpload(
+      filename,
+      file.type,
+      new Uint8Array(fileBuffer)
+    );
+    if (!mimeValidation.ok) {
+      return new Response(JSON.stringify({ success: false, error: mimeValidation.error }), {
+        status: mimeValidation.status,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
+    const safeContentType = mimeValidation.contentType;
     try {
-      const uploadedObject = await R2_BUCKET.put(filename, await file.arrayBuffer(), {
-        httpMetadata: { contentType: file.type },
+      const uploadedObject = await R2_BUCKET.put(filename, fileBuffer, {
+        httpMetadata: { contentType: safeContentType },
       });
       if (!uploadedObject) {
         console.warn(`R2 put for ${filename} returned:`, uploadedObject);
@@ -118,7 +133,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
           const parts = filename.split('/');
           const name = parts.pop();
           const parent_path = parts.length > 0 ? parts.join('/') + '/' : '';
-          await stmt.bind(filename, name, file.size, new Date().toISOString(), file.type, parent_path, false, 0).run();
+          await stmt.bind(filename, name, file.size, new Date().toISOString(), safeContentType, parent_path, false, 0).run();
           
           try {
             await DB.prepare('UPDATE system_stats SET file_count = file_count + 1, total_size = total_size + ? WHERE id = 1')
