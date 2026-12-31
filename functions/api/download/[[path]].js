@@ -1,3 +1,5 @@
+import { getSigningSecret, verifySignature } from '../_signing.js';
+
 const addCorsHeaders = (headers = {}) => {
   return {
     ...headers,
@@ -6,19 +8,6 @@ const addCorsHeaders = (headers = {}) => {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
 };
-async function verifySignature(signature, key, expires, secret) {
-  if (Date.now() > parseInt(expires)) {
-    console.log("Token expired");
-    return false;
-  }
-  const tokenPayload = `${key}:${expires}`;
-  const encoder = new TextEncoder();
-  const keyData = encoder.encode(secret);
-  const cryptoKey = await crypto.subtle.importKey('raw', keyData, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const signatureData = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(tokenPayload));
-  const expectedSignature = btoa(String.fromCharCode(...new Uint8Array(signatureData))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  return signature === expectedSignature;
-}
 function verifyPassword(request, env) {
   const correctPassword = env.AUTH_PASSWORD;
   if (!correctPassword) return false;
@@ -38,10 +27,17 @@ export async function onRequest(context) {
   if (path.length >= 3) {
     const [signature, expires, ...keyParts] = path;
     key = decodeURIComponent(keyParts.join('/'));
-    const secret = env.PREVIEW_SECRET || 'default-secret';
+    const secret = getSigningSecret(env);
+    if (!secret) {
+      console.error("Server config error: 'PREVIEW_SECRET' is not configured.");
+      return new Response(JSON.stringify({ success: false, error: 'Server configuration error' }), {
+        status: 500,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
     isAuthorized = await verifySignature(signature, key, expires, secret);
     if (!isAuthorized) {
-        console.error(`Path-based auth failed for key "${key}". Signature: ${signature}, Expires: ${expires}`);
+      console.error(`Path-based auth failed for key "${key}".`);
     }
   }
   else if (path.length === 1) {
@@ -54,10 +50,17 @@ export async function onRequest(context) {
       const token = url.searchParams.get('token');
       const expires = url.searchParams.get('expires');
       if (token && expires) {
-        const secret = env.PREVIEW_SECRET || 'default-secret';
+        const secret = getSigningSecret(env);
+        if (!secret) {
+          console.error("Server config error: 'PREVIEW_SECRET' is not configured.");
+          return new Response(JSON.stringify({ success: false, error: 'Server configuration error' }), {
+            status: 500,
+            headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+          });
+        }
         isAuthorized = await verifySignature(token, key, expires, secret);
         if (!isAuthorized) {
-            console.error(`Query-based auth failed for key "${key}". Token: ${token}, Expires: ${expires}`);
+          console.error(`Query-based auth failed for key "${key}".`);
         }
       }
     }

@@ -1,3 +1,5 @@
+import { generateSignedToken, getSigningSecret, parseExpiresIn } from './_signing.js';
+
 const addCorsHeaders = (headers = {}) => {
   return {
     ...headers,
@@ -82,6 +84,21 @@ export async function onRequest(context) {
         }),
       });
     }
+    const secret = getSigningSecret(env);
+    if (!secret) {
+      console.error("Server config error: 'PREVIEW_SECRET' is not configured.");
+      return new Response(JSON.stringify({ success: false, error: 'Server configuration error' }), {
+        status: 500,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
+    const expiresInResult = parseExpiresIn(url.searchParams.get('expiresIn'));
+    if (!expiresInResult.valid) {
+      return new Response(JSON.stringify({ success: false, error: expiresInResult.error }), {
+        status: 400,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
     const objectHead = await R2_BUCKET.head(key);
     if (objectHead === null) {
       return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
@@ -89,15 +106,11 @@ export async function onRequest(context) {
         headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
       });
     }
-    const expiresIn = url.searchParams.get('expiresIn') ? parseInt(url.searchParams.get('expiresIn')) : 300;
-    const expires = Date.now() + expiresIn * 1000;
-    const tokenPayload = `${key}:${expires}`;
-    const secret = env.PREVIEW_SECRET || 'default-secret';
-    const encoder = new TextEncoder();
-    const keyData = encoder.encode(secret);
-    const cryptoKey = await crypto.subtle.importKey('raw', keyData, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    const signatureData = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(tokenPayload));
-    const signature = btoa(String.fromCharCode(...new Uint8Array(signatureData))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+    const { token: signature, expires } = await generateSignedToken(
+      key,
+      secret,
+      expiresInResult.value
+    );
     const customDomain = env.CDN_DOMAIN;
     const baseUrl = customDomain ? `https://${customDomain}` : new URL(request.url).origin;
     let previewUrl;
