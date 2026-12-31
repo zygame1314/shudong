@@ -22,6 +22,7 @@ function verifyPassword(request, env) {
   return providedPassword === correctPassword;
 }
 const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
 export async function onRequestGet({ request, env }) {
   if (!verifyPassword(request, env)) {
     return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), {
@@ -142,8 +143,12 @@ export async function onRequestGet({ request, env }) {
   }
   const prefix = url.searchParams.get('prefix') || '';
   const searchTerm = url.searchParams.get('search');
-  const page = parseInt(url.searchParams.get('page')) || 1;
-  const limit = parseInt(url.searchParams.get('limit')) || DEFAULT_PAGE_SIZE;
+  const parsedPage = parseInt(url.searchParams.get('page'), 10);
+  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const parsedLimit = parseInt(url.searchParams.get('limit'), 10);
+  const limit = Number.isFinite(parsedLimit) && parsedLimit >= 1
+    ? Math.min(parsedLimit, MAX_PAGE_SIZE)
+    : DEFAULT_PAGE_SIZE;
   const offset = (page - 1) * limit;
   try {
     if (searchTerm) {
@@ -212,35 +217,40 @@ export async function onRequestGet({ request, env }) {
       });
     } else {
       console.log(`Listing files for prefix: "${prefix}", page: ${page}, limit: ${limit}`);
-      const filesStmt = DB.prepare(
-        'SELECT key, name, size, uploaded, contentType, is_directory, downloads FROM files WHERE parent_path = ? AND is_directory = FALSE ORDER BY name ASC'
-      );
-      const { results: filesFromDb } = await filesStmt.bind(prefix).all();
-      const fileList = filesFromDb.map(f => ({
-        key: f.key,
-        name: f.name,
-        size: f.size,
-        uploaded: f.uploaded,
-        contentType: f.contentType,
-        isDirectory: f.is_directory,
-        downloads: f.downloads || 0
-      }));
-      const dirsStmt = DB.prepare(
-        'SELECT key, name, size, uploaded, contentType, is_directory FROM files WHERE parent_path = ? AND is_directory = TRUE ORDER BY name ASC'
-      );
-      const { results: dirsFromDb } = await dirsStmt.bind(prefix).all();
-      const sortedDirectories = dirsFromDb.map(d => ({
-        key: d.key,
-        name: d.name,
-        isDirectory: d.is_directory
-      }));
-      const sortedFiles = fileList.sort((a, b) => a.name.localeCompare(b.name));
-      const combinedItems = [...sortedDirectories, ...sortedFiles];
-      const totalItems = combinedItems.length;
+      // Note: SQLite ORDER BY name ASC uses binary text collation instead of JavaScript
+      // localeCompare, matching the global search branch above and enabling the composite
+      // index on files(parent_path, is_directory DESC, name ASC).
+      const countStmt = DB.prepare(
+        'SELECT COUNT(*) as total FROM files WHERE parent_path = ?'
+      ).bind(prefix);
+      const itemsStmt = DB.prepare(
+        'SELECT key, name, size, uploaded, contentType, is_directory, downloads FROM files WHERE parent_path = ? ORDER BY is_directory DESC, name ASC LIMIT ? OFFSET ?'
+      ).bind(prefix, limit, offset);
+      const [countResult, itemsResult] = await DB.batch([countStmt, itemsStmt]);
+      const totalItems = countResult.results?.[0]?.total ?? 0;
       const totalPages = Math.ceil(totalItems / limit);
-      const paginatedCombinedItems = combinedItems.slice(offset, offset + limit);
-      const responseDirectories = paginatedCombinedItems.filter(item => item.isDirectory);
-      const responseFiles = paginatedCombinedItems.filter(item => !item.isDirectory);
+      const pageRows = itemsResult.results || [];
+      const responseDirectories = [];
+      const responseFiles = [];
+      for (const row of pageRows) {
+        if (row.is_directory) {
+          responseDirectories.push({
+            key: row.key,
+            name: row.name,
+            isDirectory: true
+          });
+        } else {
+          responseFiles.push({
+            key: row.key,
+            name: row.name,
+            size: row.size,
+            uploaded: row.uploaded,
+            contentType: row.contentType,
+            isDirectory: false,
+            downloads: row.downloads || 0
+          });
+        }
+      }
       return new Response(JSON.stringify({
         success: true,
         prefix: prefix,

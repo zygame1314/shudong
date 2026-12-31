@@ -63,14 +63,14 @@ export async function onRequest(context) {
     });
   }
   try {
-    const object = await R2_BUCKET.get(key);
-    if (object === null) {
-      return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
-        status: 404,
-        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
-      });
-    }
     if (previewType === 'text') {
+      const object = await R2_BUCKET.get(key);
+      if (object === null) {
+        return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
+          status: 404,
+          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+        });
+      }
       const textContent = await object.text();
       return new Response(JSON.stringify({
         success: true,
@@ -80,6 +80,13 @@ export async function onRequest(context) {
         headers: addCorsHeaders({
           'Content-Type': 'application/json'
         }),
+      });
+    }
+    const objectHead = await R2_BUCKET.head(key);
+    if (objectHead === null) {
+      return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
+        status: 404,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
       });
     }
     const expiresIn = url.searchParams.get('expiresIn') ? parseInt(url.searchParams.get('expiresIn')) : 300;
