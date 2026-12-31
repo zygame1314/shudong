@@ -310,6 +310,8 @@ let currentPage = 1;
 let totalPages = 1;
 let itemsPerPage = 20;
 let currentTotalItems = 0;
+let lastFetchedPageState = null;
+let renderFileListTimers = [];
 function initTheme() {
     const savedTheme = localStorage.getItem('theme') || 'light';
     document.documentElement.setAttribute('data-theme', savedTheme);
@@ -1427,6 +1429,8 @@ async function handleBatchMove() {
     }
 }
 function renderFileList(prefix, data, isGlobalSearch = false, localSearchTerm = '', paginationData = null) {
+    renderFileListTimers.forEach(timerId => clearTimeout(timerId));
+    renderFileListTimers = [];
     fileListElement.innerHTML = '';
     const lowerLocalSearchTerm = localSearchTerm.trim().toLowerCase();
     if (isGlobalSearch) {
@@ -1470,10 +1474,11 @@ function renderFileList(prefix, data, isGlobalSearch = false, localSearchTerm = 
         }
         displayedDirectories = filteredDirectories;
         displayedDirectories.forEach((dir, index) => {
-            setTimeout(() => {
+            const timerId = setTimeout(() => {
                 const li = createFileListItem(dir, true, isGlobalSearch);
                 fileListElement.appendChild(li);
             }, index * 50);
+            renderFileListTimers.push(timerId);
         });
     }
     let displayedFiles = [];
@@ -1494,10 +1499,11 @@ function renderFileList(prefix, data, isGlobalSearch = false, localSearchTerm = 
         displayedFiles = filteredFiles;
         displayedFiles.forEach((file, index) => {
             if (!file.isDirectoryPlaceholder) {
-                setTimeout(() => {
+                const timerId = setTimeout(() => {
                     const li = createFileListItem(file, !!file.isDirectory, isGlobalSearch);
                     fileListElement.appendChild(li);
                 }, (displayedDirectories.length + index) * 50);
+                renderFileListTimers.push(timerId);
             }
         });
     }
@@ -1584,6 +1590,7 @@ async function fetchAndDisplayFiles(prefix = '', searchTerm = '', page = 1) {
         `;
         updateBreadcrumb('');
         isShowingSearchResults = false;
+        lastFetchedPageState = null;
         renderPaginationControls(null);
         return;
     }
@@ -1652,11 +1659,20 @@ async function fetchAndDisplayFiles(prefix = '', searchTerm = '', page = 1) {
             };
             currentTotalItems = result.totalItems;
             totalPages = result.totalPages;
-            const currentLocalSearch = searchInput ? searchInput.value.trim() : '';
-            renderFileList(isGlobal ? '' : prefix, receivedData, isGlobal, isGlobal ? searchTerm.trim() : '', paginationData);
+            const renderPrefix = isGlobal ? '' : prefix;
+            const renderSearchTerm = isGlobal ? searchTerm.trim() : '';
+            lastFetchedPageState = {
+                prefix: renderPrefix,
+                data: receivedData,
+                isGlobalSearch: isGlobal,
+                localSearchTerm: renderSearchTerm,
+                paginationData: paginationData
+            };
+            renderFileList(renderPrefix, receivedData, isGlobal, renderSearchTerm, paginationData);
         } else {
             const errorMessage = result?.error || `HTTP 错误 ${response.status}`;
             console.error("获取文件列表失败:", errorMessage, result);
+            lastFetchedPageState = null;
             renderPaginationControls(null);
             fileListElement.innerHTML = `
                 <li class="empty-state" style="text-align: center; padding: 3rem; color: var(--accent-color);">
@@ -1668,6 +1684,7 @@ async function fetchAndDisplayFiles(prefix = '', searchTerm = '', page = 1) {
         }
     } catch (error) {
         console.error("获取文件列表请求出错:", error);
+        lastFetchedPageState = null;
         fileListElement.innerHTML = `
             <li class="empty-state" style="text-align: center; padding: 3rem; color: var(--accent-color);">
                 <i class="fas fa-wifi" style="font-size: 2rem; margin-bottom: 1rem; display: block;"></i>
@@ -1778,7 +1795,16 @@ document.addEventListener('DOMContentLoaded', () => {
             filterButtons.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             currentFilter = btn.dataset.filter;
-            fetchAndDisplayFiles(currentPrefix, isShowingSearchResults ? searchInput.value.trim() : '', currentPage);
+            if (lastFetchedPageState) {
+                renderFileList(
+                    lastFetchedPageState.prefix,
+                    lastFetchedPageState.data,
+                    lastFetchedPageState.isGlobalSearch,
+                    lastFetchedPageState.localSearchTerm,
+                    lastFetchedPageState.paginationData
+                );
+                updateSelectAllButtonState();
+            }
         });
     });
     if (closePreviewBtn && previewModal) {
