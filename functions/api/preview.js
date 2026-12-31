@@ -1,4 +1,5 @@
 import { generateSignedToken, getSigningSecret, parseExpiresIn } from './_signing.js';
+import { DEFAULT_BINARY_MIME, getSafeInlineMimeType } from './_mime.js';
 
 const addCorsHeaders = (headers = {}) => {
   return {
@@ -122,10 +123,15 @@ export async function onRequest(context) {
         previewUrl += '&inline=true';
       }
     }
-    return new Response(JSON.stringify({ success: true, url: previewUrl }), {
-      status: 200,
-      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
-    });
+    const effectiveContentType =
+      getSafeInlineMimeType(objectHead.httpMetadata?.contentType) || DEFAULT_BINARY_MIME;
+    return new Response(
+      JSON.stringify({ success: true, url: previewUrl, contentType: effectiveContentType }),
+      {
+        status: 200,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      }
+    );
   } catch (error) {
     console.error(`Error generating preview URL for key "${key}":`, error);
     return new Response(JSON.stringify({ success: false, error: 'Failed to generate preview URL.' }), {

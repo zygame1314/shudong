@@ -672,7 +672,7 @@ async function previewFile(fileKey, fileName, fileSize) {
     const extension = fileName.split('.').pop().toLowerCase();
     const officeExtensions = ['docx', 'doc', 'pptx', 'ppt', 'xlsx', 'xls'];
     const pdfExtensions = ['pdf'];
-    const imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'];
+    const imageExtensions = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'];
     const videoExtensions = ['mp4', 'webm', 'mov', 'avi', 'mkv'];
     const txtExtensions = ['txt'];
     const isVideo = videoExtensions.includes(extension);
@@ -694,6 +694,7 @@ async function previewFile(fileKey, fileName, fileSize) {
     previewModal.classList.add('visible');
     previewLoader.style.display = 'flex';
     previewIframe.style.display = 'none';
+    previewIframe.setAttribute('sandbox', '');
     const existingImageWrapper = previewModal.querySelector('.preview-image-wrapper');
     if (existingImageWrapper) existingImageWrapper.remove();
     const existingVideoWrapper = previewModal.querySelector('.preview-video-wrapper');
@@ -800,15 +801,28 @@ async function previewFile(fileKey, fileName, fileSize) {
                             previewIframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups');
                             previewIframe.src = officeViewerUrl;
                         }
-                    } else {
+                    } else if (isPdfPreview) {
+                        if (data.contentType !== 'application/pdf') {
+                            previewIframe.setAttribute('sandbox', '');
+                            hideLoader();
+                            previewModal.classList.remove('visible');
+                            showNotification('该文件无法作为 PDF 安全预览，请下载查看。', 'info');
+                            return;
+                        }
                         if (isMobile) {
-                            window.open(previewUrl, '_blank');
+                            window.open(previewUrl, '_blank', 'noopener,noreferrer');
                             previewModal.classList.remove('visible');
                             previewLoader.style.display = 'none';
                             return;
                         }
                         previewIframe.removeAttribute('sandbox');
                         previewIframe.src = previewUrl;
+                    } else {
+                        previewIframe.setAttribute('sandbox', '');
+                        hideLoader();
+                        previewModal.classList.remove('visible');
+                        showNotification('该文件类型不支持预览。', 'info');
+                        return;
                     }
                     previewIframe.style.display = 'block';
                 }
@@ -1972,6 +1986,7 @@ document.addEventListener('DOMContentLoaded', () => {
             previewModal.classList.remove('visible');
             document.body.style.overflow = '';
             previewIframe.src = '';
+            previewIframe.setAttribute('sandbox', '');
             const existingImageWrapper = previewModal.querySelector('.preview-image-wrapper');
             if (existingImageWrapper) {
                 existingImageWrapper.remove();

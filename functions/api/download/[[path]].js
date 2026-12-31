@@ -1,4 +1,5 @@
 import { getSigningSecret, verifySignature } from '../_signing.js';
+import { resolveDownloadHeadersPolicy } from '../_mime.js';
 
 const addCorsHeaders = (headers = {}) => {
   return {
@@ -91,11 +92,11 @@ export async function onRequest(context) {
     const url = new URL(request.url);
     const isInline = url.searchParams.get('inline') === 'true';
     const filename = key.split('/').pop();
-    if (isInline) {
-        headers.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(filename)}`);
-    } else {
-        headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
-    }
+    const policy = resolveDownloadHeadersPolicy(headers.get('content-type'), isInline);
+    headers.set('Content-Type', policy.contentType);
+    headers.set('X-Content-Type-Options', policy.xContentTypeOptions);
+    headers.set('Content-Security-Policy', policy.contentSecurityPolicy);
+    headers.set('Content-Disposition', `${policy.disposition}; filename*=UTF-8''${encodeURIComponent(filename)}`);
     const corsHeaders = addCorsHeaders();
     for (const [key, value] of Object.entries(corsHeaders)) {
         headers.set(key, value);
