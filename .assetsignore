@@ -7,3 +7,4 @@ wrangler.jsonc
 .assetsignore
 README.md
 LICENSE
+tests
