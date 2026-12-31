@@ -1,3 +1,9 @@
+import {
+  BATCH_DEFAULT_EXPIRES_IN_SECONDS,
+  generateSignedToken,
+  getSigningSecret,
+} from './_signing.js';
+
 const addCorsHeaders = (headers = {}) => {
   const allowedOrigin = '*';
   return {
@@ -7,16 +13,6 @@ const addCorsHeaders = (headers = {}) => {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
 };
-async function generateToken(key, secret, expiration = 86400) {
-  const expires = Date.now() + expiration * 1000;
-  const tokenPayload = `${key}:${expires}`;
-  const encoder = new TextEncoder();
-  const keyData = encoder.encode(secret);
-  const cryptoKey = await crypto.subtle.importKey('raw', keyData, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const signatureData = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(tokenPayload));
-  const token = btoa(String.fromCharCode(...new Uint8Array(signatureData))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  return { token, expires };
-}
 function verifyPassword(request, env) {
   const correctPassword = env.AUTH_PASSWORD;
   if (!correctPassword) return false;
@@ -61,6 +57,14 @@ export async function onRequestPost({ request, env }) {
       headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
+  const secret = getSigningSecret(env);
+  if (!secret) {
+    console.error("Server config error: 'PREVIEW_SECRET' is not configured.");
+    return new Response(JSON.stringify({ success: false, error: 'Server configuration error' }), {
+      status: 500,
+      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+    });
+  }
   const allFileKeysToProcess = new Set();
   for (const key of keys) {
       const isDirectory = key.endsWith('/');
@@ -83,10 +87,13 @@ export async function onRequestPost({ request, env }) {
       });
   }
   try {
-    const secret = env.PREVIEW_SECRET || 'default-secret';
     const signedUrls = [];
     for (const fileKey of allFileKeysToProcess) {
-      const { token, expires } = await generateToken(fileKey, secret);
+      const { token, expires } = await generateSignedToken(
+        fileKey,
+        secret,
+        BATCH_DEFAULT_EXPIRES_IN_SECONDS
+      );
       const urlPath = `/api/download/${encodeURIComponent(fileKey)}?token=${token}&expires=${expires}`;
       signedUrls.push({
         key: fileKey,
