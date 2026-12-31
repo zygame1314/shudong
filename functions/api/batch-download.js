@@ -3,6 +3,7 @@ import {
   generateSignedToken,
   getSigningSecret,
 } from './_signing.js';
+import { escapeLikePattern, isValidKey } from './key-utils.js';
 
 const addCorsHeaders = (headers = {}) => {
   const allowedOrigin = '*';
@@ -50,6 +51,12 @@ export async function onRequestPost({ request, env }) {
       headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
+  if (keys.some((key) => !isValidKey(key))) {
+    return new Response(JSON.stringify({ success: false, error: 'Invalid key in keys array.' }), {
+      status: 400,
+      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+    });
+  }
   const DB = env.DB;
   if (!DB) {
     return new Response(JSON.stringify({ success: false, error: 'Server configuration error (D1 binding).' }), {
@@ -69,11 +76,14 @@ export async function onRequestPost({ request, env }) {
   for (const key of keys) {
       const isDirectory = key.endsWith('/');
       if (isDirectory) {
-          const filesInDirStmt = DB.prepare('SELECT key FROM files WHERE key LIKE ? AND is_directory = FALSE');
-          const { results: filesInDir } = await filesInDirStmt.bind(`${key}%`).all();
+          const escapedPrefix = `${escapeLikePattern(key)}%`;
+          const filesInDirStmt = DB.prepare("SELECT key FROM files WHERE key LIKE ? ESCAPE '\\' AND is_directory = FALSE");
+          const { results: filesInDir } = await filesInDirStmt.bind(escapedPrefix).all();
           if (filesInDir) {
               for (const file of filesInDir) {
-                  allFileKeysToProcess.add(file.key);
+                  if (typeof file.key === 'string' && file.key.startsWith(key)) {
+                      allFileKeysToProcess.add(file.key);
+                  }
               }
           }
       } else {
