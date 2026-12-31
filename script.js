@@ -40,15 +40,22 @@ async function fetchAndRenderHotFolders() {
             result.hotFolders.forEach(folder => {
                 const li = document.createElement('li');
                 li.className = 'hot-folder-item';
-                li.innerHTML = `
-                    <span class="hot-folder-name">
-                       <i class="fas fa-folder"></i>
-                       ${folder.name}
-                    </span>
-                    <span class="hot-folder-downloads">
-                        <i class="fas fa-fire"></i> ${folder.total_downloads}
-                    </span>
-                `;
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'hot-folder-name';
+                const folderIcon = document.createElement('i');
+                folderIcon.className = 'fas fa-folder';
+                nameSpan.appendChild(folderIcon);
+                nameSpan.appendChild(document.createTextNode(` ${folder.name ?? ''}`));
+
+                const downloadsSpan = document.createElement('span');
+                downloadsSpan.className = 'hot-folder-downloads';
+                const fireIcon = document.createElement('i');
+                fireIcon.className = 'fas fa-fire';
+                downloadsSpan.appendChild(fireIcon);
+                downloadsSpan.appendChild(document.createTextNode(` ${folder.total_downloads ?? 0}`));
+
+                li.appendChild(nameSpan);
+                li.appendChild(downloadsSpan);
                 li.addEventListener('click', () => {
                     fetchAndDisplayFiles(folder.path);
                     const folderLinks = document.querySelectorAll('.folder-tree-item');
@@ -120,37 +127,89 @@ async function fetchAndRenderRecentUploads(showToast = false) {
             const folderName = normalizedPath ? normalizedPath.split('/').filter(Boolean).pop() || '根目录' : '根目录';
             const folderLabel = parentPath && parentPath !== '' ? parentPath : '根目录';
             const downloadsLabel = typeof file.downloads === 'number' ? file.downloads : 0;
-            li.innerHTML = `
-                <div class="recent-upload-info">
-                    <div class="recent-upload-name" title="${file.name}">
-                        <i class="${iconClass}"></i>
-                        <span>${file.name}</span>
-                    </div>
-                    <div class="recent-upload-meta">
-                        <span><i class="fas fa-database"></i> ${formatBytes(file.size)}</span>
-                        <span><i class="fas fa-clock"></i> ${formatDate(file.uploaded)}</span>
-                        <span><i class="fas fa-download"></i> ${downloadsLabel}</span>
-                    </div>
-                    <div class="recent-upload-meta">
-                        <span class="recent-upload-path" title="${folderLabel}">
-                            <i class="fas fa-folder-open"></i>
-                            ${folderName}
-                        </span>
-                    </div>
-                </div>
-                <div class="recent-upload-actions">
-                    <button class="recent-action-btn recent-preview-btn" title="预览文件">
-                        <i class="fas fa-eye"></i>
-                    </button>
-                    <button class="recent-action-btn recent-download-btn" title="下载文件">
-                        <i class="fas fa-download"></i>
-                    </button>
-                    <button class="recent-action-btn recent-open-btn" title="定位到所在目录">
-                        <i class="fas fa-location-arrow"></i>
-                    </button>
-                </div>
-            `;
-            const previewBtn = li.querySelector('.recent-preview-btn');
+            const infoDiv = document.createElement('div');
+            infoDiv.className = 'recent-upload-info';
+
+            const nameDiv = document.createElement('div');
+            nameDiv.className = 'recent-upload-name';
+            nameDiv.title = file.name ?? '';
+            const fileIcon = document.createElement('i');
+            fileIcon.className = iconClass;
+            const fileNameSpan = document.createElement('span');
+            fileNameSpan.textContent = file.name ?? '';
+            nameDiv.appendChild(fileIcon);
+            nameDiv.appendChild(fileNameSpan);
+
+            const metaDiv = document.createElement('div');
+            metaDiv.className = 'recent-upload-meta';
+
+            const sizeSpan = document.createElement('span');
+            const sizeIcon = document.createElement('i');
+            sizeIcon.className = 'fas fa-database';
+            sizeSpan.appendChild(sizeIcon);
+            sizeSpan.appendChild(document.createTextNode(` ${formatBytes(file.size)}`));
+
+            const dateSpan = document.createElement('span');
+            const dateIcon = document.createElement('i');
+            dateIcon.className = 'fas fa-clock';
+            dateSpan.appendChild(dateIcon);
+            dateSpan.appendChild(document.createTextNode(` ${formatDate(file.uploaded)}`));
+
+            const downloadsSpan = document.createElement('span');
+            const downloadsIcon = document.createElement('i');
+            downloadsIcon.className = 'fas fa-download';
+            downloadsSpan.appendChild(downloadsIcon);
+            downloadsSpan.appendChild(document.createTextNode(` ${downloadsLabel}`));
+
+            metaDiv.appendChild(sizeSpan);
+            metaDiv.appendChild(dateSpan);
+            metaDiv.appendChild(downloadsSpan);
+
+            const pathMetaDiv = document.createElement('div');
+            pathMetaDiv.className = 'recent-upload-meta';
+            const pathChip = document.createElement('span');
+            pathChip.className = 'recent-upload-path';
+            pathChip.title = folderLabel;
+            const pathIcon = document.createElement('i');
+            pathIcon.className = 'fas fa-folder-open';
+            pathChip.appendChild(pathIcon);
+            pathChip.appendChild(document.createTextNode(` ${folderName}`));
+            pathMetaDiv.appendChild(pathChip);
+
+            infoDiv.appendChild(nameDiv);
+            infoDiv.appendChild(metaDiv);
+            infoDiv.appendChild(pathMetaDiv);
+
+            const actionsDiv = document.createElement('div');
+            actionsDiv.className = 'recent-upload-actions';
+
+            const previewBtn = document.createElement('button');
+            previewBtn.className = 'recent-action-btn recent-preview-btn';
+            previewBtn.title = '预览文件';
+            const previewIcon = document.createElement('i');
+            previewIcon.className = 'fas fa-eye';
+            previewBtn.appendChild(previewIcon);
+
+            const downloadBtn = document.createElement('button');
+            downloadBtn.className = 'recent-action-btn recent-download-btn';
+            downloadBtn.title = '下载文件';
+            const downloadIcon = document.createElement('i');
+            downloadIcon.className = 'fas fa-download';
+            downloadBtn.appendChild(downloadIcon);
+
+            const openBtn = document.createElement('button');
+            openBtn.className = 'recent-action-btn recent-open-btn';
+            openBtn.title = '定位到所在目录';
+            const openIcon = document.createElement('i');
+            openIcon.className = 'fas fa-location-arrow';
+            openBtn.appendChild(openIcon);
+
+            actionsDiv.appendChild(previewBtn);
+            actionsDiv.appendChild(downloadBtn);
+            actionsDiv.appendChild(openBtn);
+
+            li.appendChild(infoDiv);
+            li.appendChild(actionsDiv);
             if (previewBtn) {
                 previewBtn.addEventListener('click', (e) => {
                     e.preventDefault();
@@ -158,7 +217,6 @@ async function fetchAndRenderRecentUploads(showToast = false) {
                     previewFile(file.key, file.name, file.size);
                 });
             }
-            const downloadBtn = li.querySelector('.recent-download-btn');
             if (downloadBtn) {
                 downloadBtn.addEventListener('click', (e) => {
                     e.preventDefault();
@@ -166,7 +224,6 @@ async function fetchAndRenderRecentUploads(showToast = false) {
                     downloadFile(file.key, downloadBtn);
                 });
             }
-            const openBtn = li.querySelector('.recent-open-btn');
             if (openBtn) {
                 openBtn.addEventListener('click', (e) => {
                     e.preventDefault();
@@ -175,7 +232,6 @@ async function fetchAndRenderRecentUploads(showToast = false) {
                     fetchAndDisplayFiles(parentPath || '');
                 });
             }
-            const pathChip = li.querySelector('.recent-upload-path');
             if (pathChip) {
                 pathChip.addEventListener('click', (e) => {
                     e.preventDefault();
@@ -259,16 +315,28 @@ function renderFolderNode(name, node, currentPath) {
     const hasChildren = Object.keys(node).length > 0;
     const nodeContent = document.createElement('div');
     nodeContent.className = 'folder-tree-item';
-    nodeContent.innerHTML = `
-        <span class="folder-item-main">
-            <i class="fas fa-chevron-right folder-toggle-icon ${hasChildren ? '' : 'hidden'}"></i>
-            <i class="fas fa-folder folder-icon"></i>
-            <span class="folder-name">${name}</span>
-        </span>
-        <button class="go-to-folder-btn" title="进入文件夹">
-            <i class="fas fa-arrow-right"></i>
-        </button>
-    `;
+    const mainSpan = document.createElement('span');
+    mainSpan.className = 'folder-item-main';
+    const toggleIcon = document.createElement('i');
+    toggleIcon.className = `fas fa-chevron-right folder-toggle-icon ${hasChildren ? '' : 'hidden'}`;
+    const folderIcon = document.createElement('i');
+    folderIcon.className = 'fas fa-folder folder-icon';
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'folder-name';
+    nameSpan.textContent = name ?? '';
+    mainSpan.appendChild(toggleIcon);
+    mainSpan.appendChild(folderIcon);
+    mainSpan.appendChild(nameSpan);
+
+    const goToBtn = document.createElement('button');
+    goToBtn.className = 'go-to-folder-btn';
+    goToBtn.title = '进入文件夹';
+    const goToIcon = document.createElement('i');
+    goToIcon.className = 'fas fa-arrow-right';
+    goToBtn.appendChild(goToIcon);
+
+    nodeContent.appendChild(mainSpan);
+    nodeContent.appendChild(goToBtn);
     nodeContent.addEventListener('click', () => {
         if (hasChildren) {
             const sublist = li.querySelector('.folder-tree-list');
@@ -278,7 +346,6 @@ function renderFolderNode(name, node, currentPath) {
             }
         }
     });
-    const goToBtn = nodeContent.querySelector('.go-to-folder-btn');
     goToBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         fetchAndDisplayFiles(fullPath);
@@ -570,7 +637,8 @@ async function deleteFile(key, isDirectory) {
     try {
         const confirmed = await showConfirmation({
             title: '确认删除',
-            message: `你确定要永久删除 "${key}" 吗？<br><b>此操作不可逆！</b>`,
+            message: `你确定要永久删除 "${key}" 吗？`,
+            warning: '此操作不可逆！',
             confirmText: '永久删除',
             confirmClass: 'confirm-btn-danger'
         });
@@ -760,6 +828,7 @@ async function previewFile(fileKey, fileName, fileSize) {
 function showConfirmation({
     title,
     message,
+    warning = '',
     confirmText = '确认',
     cancelText = '取消',
     confirmClass = ''
@@ -767,16 +836,38 @@ function showConfirmation({
     return new Promise((resolve) => {
         const modalOverlay = document.createElement('div');
         modalOverlay.className = 'confirmation-modal-overlay';
-        modalOverlay.innerHTML = `
-            <div class="confirmation-modal">
-                <h3>${title}</h3>
-                <p>${message}</p>
-                <div class="confirmation-buttons">
-                    <button class="confirm-btn-cancel">${cancelText}</button>
-                    <button class="confirm-btn ${confirmClass}">${confirmText}</button>
-                </div>
-            </div>
-        `;
+        const modal = document.createElement('div');
+        modal.className = 'confirmation-modal';
+
+        const titleEl = document.createElement('h3');
+        titleEl.textContent = title ?? '';
+        const messageEl = document.createElement('p');
+        messageEl.textContent = message ?? '';
+        if (warning) {
+            messageEl.appendChild(document.createElement('br'));
+            const warningEl = document.createElement('b');
+            warningEl.textContent = warning;
+            messageEl.appendChild(warningEl);
+        }
+
+        const buttonsDiv = document.createElement('div');
+        buttonsDiv.className = 'confirmation-buttons';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.className = 'confirm-btn-cancel';
+        cancelBtn.textContent = cancelText;
+        const confirmBtn = document.createElement('button');
+        confirmBtn.className = 'confirm-btn';
+        if (confirmClass) {
+            confirmBtn.classList.add(...confirmClass.split(/\s+/).filter(Boolean));
+        }
+        confirmBtn.textContent = confirmText;
+
+        buttonsDiv.appendChild(cancelBtn);
+        buttonsDiv.appendChild(confirmBtn);
+        modal.appendChild(titleEl);
+        modal.appendChild(messageEl);
+        modal.appendChild(buttonsDiv);
+        modalOverlay.appendChild(modal);
         document.body.appendChild(modalOverlay);
         const closeModal = (result) => {
             modalOverlay.classList.add('closing');
@@ -789,8 +880,8 @@ function showConfirmation({
                 once: true
             });
         };
-        modalOverlay.querySelector('.confirm-btn').addEventListener('click', () => closeModal(true));
-        modalOverlay.querySelector('.confirm-btn-cancel').addEventListener('click', () => closeModal(false));
+        confirmBtn.addEventListener('click', () => closeModal(true));
+        cancelBtn.addEventListener('click', () => closeModal(false));
         modalOverlay.addEventListener('click', (e) => {
             if (e.target === modalOverlay) {
                 closeModal(false);
@@ -809,21 +900,40 @@ function showPrompt({
     return new Promise((resolve, reject) => {
         const modalOverlay = document.createElement('div');
         modalOverlay.className = 'confirmation-modal-overlay';
-        modalOverlay.innerHTML = `
-            <div class="confirmation-modal">
-                <h3>${title}</h3>
-                <p>${message}</p>
-                <div class="prompt-input-container">
-                    <input type="text" id="prompt-input" placeholder="${placeholder}" value="${initialValue}">
-                </div>
-                <div class="confirmation-buttons">
-                    <button class="confirm-btn-cancel">${cancelText}</button>
-                    <button class="confirm-btn">${confirmText}</button>
-                </div>
-            </div>
-        `;
+        const modal = document.createElement('div');
+        modal.className = 'confirmation-modal';
+
+        const titleEl = document.createElement('h3');
+        titleEl.textContent = title ?? '';
+        const messageEl = document.createElement('p');
+        messageEl.textContent = message ?? '';
+
+        const inputContainer = document.createElement('div');
+        inputContainer.className = 'prompt-input-container';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.id = 'prompt-input';
+        input.placeholder = placeholder ?? '';
+        input.value = initialValue ?? '';
+        inputContainer.appendChild(input);
+
+        const buttonsDiv = document.createElement('div');
+        buttonsDiv.className = 'confirmation-buttons';
+        const cancelBtn = document.createElement('button');
+        cancelBtn.className = 'confirm-btn-cancel';
+        cancelBtn.textContent = cancelText;
+        const confirmBtn = document.createElement('button');
+        confirmBtn.className = 'confirm-btn';
+        confirmBtn.textContent = confirmText;
+
+        buttonsDiv.appendChild(cancelBtn);
+        buttonsDiv.appendChild(confirmBtn);
+        modal.appendChild(titleEl);
+        modal.appendChild(messageEl);
+        modal.appendChild(inputContainer);
+        modal.appendChild(buttonsDiv);
+        modalOverlay.appendChild(modal);
         document.body.appendChild(modalOverlay);
-        const input = modalOverlay.querySelector('#prompt-input');
         input.focus();
         input.select();
         const closeModal = (value) => {
@@ -890,7 +1000,13 @@ function showNotification(message, type = 'info') {
         cursor: pointer;
     `;
     const icon = type === 'success' ? 'fas fa-check-circle' : type === 'error' ? 'fas fa-exclamation-circle' : 'fas fa-info-circle';
-    notification.innerHTML = `<i class="${icon}" style="margin-right: 0.5rem;"></i>${message}`;
+    const iconEl = document.createElement('i');
+    iconEl.className = icon;
+    iconEl.style.marginRight = '0.5rem';
+    const messageSpan = document.createElement('span');
+    messageSpan.textContent = message ?? '';
+    notification.appendChild(iconEl);
+    notification.appendChild(messageSpan);
     container.appendChild(notification);
     setTimeout(() => {
         notification.style.transform = 'translateX(0)';
@@ -919,7 +1035,11 @@ function updateBreadcrumb(prefix, isSearch = false, searchTerm = '') {
         const searchItem = document.createElement('li');
         searchItem.className = 'breadcrumb-item';
         searchItem.setAttribute('aria-current', 'page');
-        searchItem.innerHTML = `<i class="fas fa-search" style="margin-right: 0.5rem;"></i>搜索结果: "${searchTerm}"`;
+        const searchIcon = document.createElement('i');
+        searchIcon.className = 'fas fa-search';
+        searchIcon.style.marginRight = '0.5rem';
+        searchItem.appendChild(searchIcon);
+        searchItem.appendChild(document.createTextNode(`搜索结果: "${searchTerm}"`));
         breadcrumbListElement.appendChild(searchItem);
         return;
     }
@@ -976,16 +1096,41 @@ function createFileListItem(item, isDirectory, isGlobalSearch = false) {
     checkbox.onchange = (e) => handleItemSelection(e.target, item);
     const fileItemDiv = document.createElement('div');
     fileItemDiv.className = 'file-item';
-    fileItemDiv.innerHTML = `
-        <div class="file-icon ${fileType}">
-            <i class="${iconClass}"></i>
-        </div>
-        <div class="file-info">
-            <div class="file-name">${item.name}</div>
-            ${isGlobalSearch && typeof item.parent_path === 'string' ? `<div class="file-path clickable">${item.parent_path || '根目录'}</div>` : ''}
-            ${!isDirectory ? `<div class="file-meta">${formatBytes(item.size)} • ${formatDate(item.uploaded)} • <i class="fas fa-download"></i> ${item.downloads || 0}</div>` : '<div class="file-meta">文件夹</div>'}
-        </div>
-    `;
+    const fileIconDiv = document.createElement('div');
+    fileIconDiv.className = `file-icon ${fileType}`;
+    const fileIconEl = document.createElement('i');
+    fileIconEl.className = iconClass;
+    fileIconDiv.appendChild(fileIconEl);
+
+    const fileInfoDiv = document.createElement('div');
+    fileInfoDiv.className = 'file-info';
+    const fileNameDiv = document.createElement('div');
+    fileNameDiv.className = 'file-name';
+    fileNameDiv.textContent = item.name ?? '';
+    fileInfoDiv.appendChild(fileNameDiv);
+
+    if (isGlobalSearch && typeof item.parent_path === 'string') {
+        const filePathDiv = document.createElement('div');
+        filePathDiv.className = 'file-path clickable';
+        filePathDiv.textContent = item.parent_path || '根目录';
+        fileInfoDiv.appendChild(filePathDiv);
+    }
+
+    const fileMetaDiv = document.createElement('div');
+    fileMetaDiv.className = 'file-meta';
+    if (!isDirectory) {
+        fileMetaDiv.appendChild(document.createTextNode(`${formatBytes(item.size)} • ${formatDate(item.uploaded)} • `));
+        const downloadMetaIcon = document.createElement('i');
+        downloadMetaIcon.className = 'fas fa-download';
+        fileMetaDiv.appendChild(downloadMetaIcon);
+        fileMetaDiv.appendChild(document.createTextNode(` ${item.downloads || 0}`));
+    } else {
+        fileMetaDiv.textContent = '文件夹';
+    }
+    fileInfoDiv.appendChild(fileMetaDiv);
+
+    fileItemDiv.appendChild(fileIconDiv);
+    fileItemDiv.appendChild(fileInfoDiv);
     const fileActionsDiv = document.createElement('div');
     fileActionsDiv.className = 'file-actions';
     let previewButtonHTML = '';
@@ -1216,7 +1361,8 @@ async function handleBatchDelete() {
     try {
         const confirmed = await showConfirmation({
             title: '确认批量删除',
-            message: `你确定要永久删除选中的 ${keysToDelete.length} 个项目吗？<br><b>此操作不可逆！</b>`,
+            message: `你确定要永久删除选中的 ${keysToDelete.length} 个项目吗？`,
+            warning: '此操作不可逆！',
             confirmText: '永久删除',
             confirmClass: 'confirm-btn-danger'
         });
@@ -1520,18 +1666,21 @@ function renderFileList(prefix, data, isGlobalSearch = false, localSearchTerm = 
             color: var(--text-secondary);
             font-style: italic;
         `;
-        let emptyMessage = '';
+        const emptyIcon = document.createElement('i');
+        emptyIcon.style.cssText = 'font-size: 2rem; margin-bottom: 1rem; display: block;';
+        let emptyText = '';
         if (isGlobalSearch) {
-            emptyMessage = `<i class="fas fa-search" style="font-size: 2rem; margin-bottom: 1rem; display: block;"></i>
-                           找不到包含 "${localSearchTerm}" 的文件或文件夹`;
+            emptyIcon.className = 'fas fa-search';
+            emptyText = `找不到包含 "${localSearchTerm}" 的文件或文件夹`;
         } else if (lowerLocalSearchTerm) {
-            emptyMessage = `<i class="fas fa-folder-open" style="font-size: 2rem; margin-bottom: 1rem; display: block;"></i>
-                           在当前目录中找不到包含 "${localSearchTerm}" 的文件或文件夹`;
+            emptyIcon.className = 'fas fa-folder-open';
+            emptyText = `在当前目录中找不到包含 "${localSearchTerm}" 的文件或文件夹`;
         } else {
-            emptyMessage = `<i class="fas fa-folder-open" style="font-size: 2rem; margin-bottom: 1rem; display: block;"></i>
-                           此目录为空`;
+            emptyIcon.className = 'fas fa-folder-open';
+            emptyText = '此目录为空';
         }
-        emptyLi.innerHTML = emptyMessage;
+        emptyLi.appendChild(emptyIcon);
+        emptyLi.appendChild(document.createTextNode(emptyText));
         fileListElement.appendChild(emptyLi);
     }
     renderPaginationControls(paginationData);
@@ -1677,23 +1826,31 @@ async function fetchAndDisplayFiles(prefix = '', searchTerm = '', page = 1) {
             console.error("获取文件列表失败:", errorMessage, result);
             lastFetchedPageState = null;
             renderPaginationControls(null);
-            fileListElement.innerHTML = `
-                <li class="empty-state" style="text-align: center; padding: 3rem; color: var(--accent-color);">
-                    <i class="fas fa-exclamation-triangle" style="font-size: 2rem; margin-bottom: 1rem; display: block;"></i>
-                    获取文件列表失败: ${errorMessage}
-                </li>
-            `;
+            fileListElement.textContent = '';
+            const errorLi = document.createElement('li');
+            errorLi.className = 'empty-state';
+            errorLi.style.cssText = 'text-align: center; padding: 3rem; color: var(--accent-color);';
+            const errorIcon = document.createElement('i');
+            errorIcon.className = 'fas fa-exclamation-triangle';
+            errorIcon.style.cssText = 'font-size: 2rem; margin-bottom: 1rem; display: block;';
+            errorLi.appendChild(errorIcon);
+            errorLi.appendChild(document.createTextNode(`获取文件列表失败: ${errorMessage}`));
+            fileListElement.appendChild(errorLi);
             updateBreadcrumb(isGlobal ? '' : prefix, isGlobal, searchTerm.trim());
         }
     } catch (error) {
         console.error("获取文件列表请求出错:", error);
         lastFetchedPageState = null;
-        fileListElement.innerHTML = `
-            <li class="empty-state" style="text-align: center; padding: 3rem; color: var(--accent-color);">
-                <i class="fas fa-wifi" style="font-size: 2rem; margin-bottom: 1rem; display: block;"></i>
-                获取文件列表请求出错: ${error.message}
-            </li>
-        `;
+        fileListElement.textContent = '';
+        const networkErrorLi = document.createElement('li');
+        networkErrorLi.className = 'empty-state';
+        networkErrorLi.style.cssText = 'text-align: center; padding: 3rem; color: var(--accent-color);';
+        const wifiIcon = document.createElement('i');
+        wifiIcon.className = 'fas fa-wifi';
+        wifiIcon.style.cssText = 'font-size: 2rem; margin-bottom: 1rem; display: block;';
+        networkErrorLi.appendChild(wifiIcon);
+        networkErrorLi.appendChild(document.createTextNode(`获取文件列表请求出错: ${error.message}`));
+        fileListElement.appendChild(networkErrorLi);
         updateBreadcrumb(isGlobal ? '' : prefix, isGlobal, searchTerm.trim());
         renderPaginationControls(null);
     }
@@ -2284,11 +2441,16 @@ function showDirectoryPicker(itemsToMove = []) {
             const nodeContent = document.createElement('div');
             nodeContent.className = 'folder-tree-item';
             nodeContent.dataset.path = fullPath;
-            nodeContent.innerHTML = `
-                <i class="fas fa-chevron-right folder-toggle-icon ${hasChildren ? '' : 'hidden'}"></i>
-                <i class="fas fa-folder folder-icon"></i>
-                <span class="folder-name">${name}</span>
-            `;
+            const toggleIcon = document.createElement('i');
+            toggleIcon.className = `fas fa-chevron-right folder-toggle-icon ${hasChildren ? '' : 'hidden'}`;
+            const folderIcon = document.createElement('i');
+            folderIcon.className = 'fas fa-folder folder-icon';
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'folder-name';
+            nameSpan.textContent = name ?? '';
+            nodeContent.appendChild(toggleIcon);
+            nodeContent.appendChild(folderIcon);
+            nodeContent.appendChild(nameSpan);
             li.appendChild(nodeContent);
             if (hasChildren) {
                 const sublist = document.createElement('ul');
@@ -2356,7 +2518,11 @@ function showDirectoryPicker(itemsToMove = []) {
                 throw new Error(result.error || '无法加载文件夹列表');
             }
         } catch (error) {
-            treeContainer.innerHTML = `<p style="color: var(--text-secondary);">${error.message}</p>`;
+            treeContainer.textContent = '';
+            const errorP = document.createElement('p');
+            errorP.style.color = 'var(--text-secondary)';
+            errorP.textContent = error.message ?? '';
+            treeContainer.appendChild(errorP);
         }
     });
 }

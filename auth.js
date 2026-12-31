@@ -67,18 +67,23 @@ function createAuthModal(options = {}) {
         transition: transform 0.3s ease;
         border: 1px solid var(--border-color);
     `;
+    const safeTitle = escapeHtml(title);
+    const safeSubtitle = escapeHtml(subtitle);
+    const safePlaceholder = escapeHtml(placeholder);
+    const safeButtonText = escapeHtml(buttonText);
+    const safeIconClass = escapeHtml(iconClass);
     modalContent.innerHTML = `
         <div style="text-align: center; margin-bottom: 2rem;">
             <div style="width: 60px; height: 60px; background: var(--primary-gradient); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; box-shadow: var(--shadow-medium);">
-                <i class="fas ${iconClass}" style="color: white; font-size: 1.5rem;"></i>
+                <i class="fas ${safeIconClass}" style="color: white; font-size: 1.5rem;"></i>
             </div>
-            <h2 style="margin: 0; color: var(--text-primary); font-size: 1.5rem; font-weight: 600;">${title}</h2>
-            <p style="margin: 0.5rem 0 0; color: var(--text-secondary); font-size: 0.9rem;">${subtitle}</p>
+            <h2 style="margin: 0; color: var(--text-primary); font-size: 1.5rem; font-weight: 600;">${safeTitle}</h2>
+            <p style="margin: 0.5rem 0 0; color: var(--text-secondary); font-size: 0.9rem;">${safeSubtitle}</p>
         </div>
         <div style="margin-bottom: 2rem;">
             <div style="position: relative;">
                 <i class="fas fa-lock" style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--text-secondary);"></i>
-                <input type="password" id="auth-password-input" placeholder="${placeholder}" style="
+                <input type="password" id="auth-password-input" placeholder="${safePlaceholder}" style="
                     width: 100%;
                     padding: 1rem 3.5rem 1rem 3rem;
                     border: 2px solid var(--border-color);
@@ -121,7 +126,7 @@ function createAuthModal(options = {}) {
                 gap: 0.5rem;
             ">
                 <i class="fas fa-sign-in-alt"></i>
-                <span>${buttonText}</span>
+                <span>${safeButtonText}</span>
             </button>
         </div>
         <div style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border-color); text-align: center;">
@@ -187,7 +192,7 @@ function createAuthModal(options = {}) {
             submitBtn.style.opacity = '1';
             submitBtn.innerHTML = `
                 <i class="fas fa-sign-in-alt"></i>
-                <span>${buttonText}</span>
+                <span>${safeButtonText}</span>
             `;
         }
     }
