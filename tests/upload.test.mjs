@@ -395,7 +395,7 @@ test('POST /api/upload allows overwrite only with explicit overwrite flag and va
   const { sqlite, DB } = createTestDb({
     files: [
       { key: 'docs/', name: 'docs', is_directory: 1, parent_path: '' },
-      { key: 'docs/existing.txt', name: 'existing.txt', size: 8, parent_path: 'docs/', is_directory: 0, downloads: 12 },
+      { key: 'docs/existing.txt', name: 'existing.txt', size: 8, contentType: 'application/octet-stream', parent_path: 'docs/', is_directory: 0, downloads: 12 },
     ],
     stats: { file_count: 1, total_size: 8 },
   });
@@ -451,7 +451,7 @@ test('POST /api/upload allows overwrite only with explicit overwrite flag and va
 
   const row = sqlite.prepare('SELECT * FROM files WHERE key = ?').get('docs/existing.txt');
   assert.equal(row.size, newContent.length);
-  assert.equal(row.contentType, 'text/markdown');
+  assert.equal(row.contentType, 'text/plain');
   assert.equal(row.downloads, 12); // downloads preserved on overwrite
 
   const stats = sqlite.prepare('SELECT * FROM system_stats WHERE id = 1').get();

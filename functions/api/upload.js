@@ -1,3 +1,5 @@
+import { validateAndCanonicalizeUpload } from './_mime.js';
+
 const addCorsHeaders = (headers = {}) => {
   const allowedOrigin = '*';
   return {
@@ -181,14 +183,25 @@ export async function onRequestPost({ request, env }) {
       allowOverwrite = true;
     }
 
+    const fileBuffer = await file.arrayBuffer();
+    const mimeValidation = validateAndCanonicalizeUpload(
+      filename,
+      file.type,
+      new Uint8Array(fileBuffer)
+    );
+    if (!mimeValidation.ok) {
+      return jsonResponse({ success: false, error: mimeValidation.error }, mimeValidation.status);
+    }
+    const safeContentType = mimeValidation.contentType;
+
     try {
       const putOptions = {
-        httpMetadata: { contentType: file.type },
+        httpMetadata: { contentType: safeContentType },
         ...(!allowOverwrite ? { onlyIf: { etagDoesNotMatch: '*' } } : {}),
       };
       let uploadedObject;
       try {
-        uploadedObject = await R2_BUCKET.put(filename, await file.arrayBuffer(), putOptions);
+        uploadedObject = await R2_BUCKET.put(filename, fileBuffer, putOptions);
       } catch (r2PutError) {
         if (!allowOverwrite && isPreconditionFailedError(r2PutError)) {
           return jsonResponse({ success: false, error: 'A file with this name already exists.' }, 409);
@@ -210,7 +223,7 @@ export async function onRequestPost({ request, env }) {
         await DB.prepare(
           'UPDATE files SET name = ?, size = ?, uploaded = ?, contentType = ?, parent_path = ? WHERE key = ?'
         )
-          .bind(name, file.size, uploadedAt, file.type, parent_path, filename)
+          .bind(name, file.size, uploadedAt, safeContentType, parent_path, filename)
           .run();
 
         const sizeDelta = file.size - (Number(existingDbRow.size) || 0);
@@ -227,7 +240,7 @@ export async function onRequestPost({ request, env }) {
           await DB.prepare(
             'INSERT INTO files (key, name, size, uploaded, contentType, parent_path, is_directory, downloads) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
           )
-            .bind(filename, name, file.size, uploadedAt, file.type, parent_path, false, 0)
+            .bind(filename, name, file.size, uploadedAt, safeContentType, parent_path, false, 0)
             .run();
         } catch (dbInsertError) {
           if (isUniqueConstraintError(dbInsertError)) {
