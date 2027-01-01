@@ -447,6 +447,16 @@ html:not([data-theme]),
     gap: 0.4rem;
 }
 
+.icon-btn {
+    text-decoration: none;
+}
+
+#preview-newtab-btn.is-pending {
+    opacity: 0.45;
+    pointer-events: none;
+    cursor: wait;
+}
+
 .preview-markdown-wrapper {
     position: absolute;
     inset: 0;

@@ -501,8 +501,16 @@
             };
         }
         if (els.newTabBtn) {
-            els.newTabBtn.style.display = 'none';
             els.newTabBtn.removeAttribute('href');
+            if (isMd || isText || isCode) {
+                els.newTabBtn.style.display = 'none';
+                els.newTabBtn.classList.remove('is-pending');
+                els.newTabBtn.removeAttribute('aria-disabled');
+            } else {
+                els.newTabBtn.style.display = 'inline-flex';
+                els.newTabBtn.classList.add('is-pending');
+                els.newTabBtn.setAttribute('aria-disabled', 'true');
+            }
         }
 
         showLoader(els, {
@@ -545,6 +553,8 @@
                     ? `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(previewUrl)}`
                     : previewUrl;
                 els.newTabBtn.style.display = 'inline-flex';
+                els.newTabBtn.classList.remove('is-pending');
+                els.newTabBtn.removeAttribute('aria-disabled');
             }
 
             if (isPdf) {
@@ -676,6 +686,11 @@
         } catch (err) {
             if (sessionId !== previewSessionCounter) return;
             console.error('预览文件出错:', err);
+            if (els.newTabBtn && els.newTabBtn.classList.contains('is-pending')) {
+                els.newTabBtn.style.display = 'none';
+                els.newTabBtn.classList.remove('is-pending');
+                els.newTabBtn.removeAttribute('aria-disabled');
+            }
             hideLoader(els, sessionId);
             showError(els, '预览失败', err.message || '网络或文件异常', fileKey);
         }
