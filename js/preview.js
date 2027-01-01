@@ -3,7 +3,7 @@
 
     const PREVIEW_OFFICE_EXTS = ['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'];
     const PREVIEW_PDF_EXTS = ['pdf'];
-    const PREVIEW_IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'];
+    const PREVIEW_IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'];
     const PREVIEW_VIDEO_EXTS = ['mp4', 'webm', 'mov', 'avi', 'mkv'];
     const PREVIEW_AUDIO_EXTS = ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac'];
     const PREVIEW_MD_EXTS = ['md', 'markdown'];
@@ -82,7 +82,7 @@
             els.iframe.onerror = null;
             els.iframe.src = '';
             els.iframe.style.display = 'none';
-            els.iframe.removeAttribute('sandbox');
+            els.iframe.setAttribute('sandbox', '');
         }
     }
 

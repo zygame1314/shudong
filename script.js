@@ -1229,31 +1229,43 @@
     }
 
     async function handleBatchMove() {
-        const keys = Array.from(selectedItems);
-        if (keys.length === 0) return;
+        const keysToMove = Array.from(selectedItems);
+        if (keysToMove.length === 0) return;
         let dest;
-        try { dest = await showDirectoryPicker(keys); } catch (_) { return; }
+        try { dest = await showDirectoryPicker(keysToMove); } catch (_) { return; }
         try {
             await runWithAdmin({
                 title: '管理员验证',
-                subtitle: `将 ${keys.length} 个项目移动到 "${dest || '根目录'}"`,
+                subtitle: `将 ${keysToMove.length} 个项目移动到 "${dest || '根目录'}"`,
                 placeholder: '请输入管理员密码',
                 buttonText: '确认移动',
                 iconClass: 'fa-folder-tree'
             }, async (adminPassword) => {
-                let okCount = 0;
-                let failCount = 0;
-                for (const key of keys) {
-                    const resp = await fetch(getFilesApi(), {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthPassword()}` },
-                        body: JSON.stringify({ sourceKey: key, destinationPath: dest, adminPassword })
-                    });
-                    const result = await resp.json();
-                    if (resp.ok && result.success) okCount++;
-                    else failCount++;
+                const resp = await fetch(getFilesApi(), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAuthPassword()}` },
+                    body: JSON.stringify({ sourceKeys: keysToMove, destinationPath: dest, adminPassword })
+                });
+                const result = await resp.json();
+                if (!Array.isArray(result.results) && (!resp.ok || !result.success)) {
+                    throw new Error(result.error || '批量移动失败');
                 }
-                showNotification(`移动完成：成功 ${okCount} 个${failCount ? `，失败 ${failCount} 个` : ''}`, failCount ? 'warning' : 'success');
+                const itemResults = Array.isArray(result.results) ? result.results : [];
+                let okCount = 0;
+                const errors = [];
+                for (const r of itemResults) {
+                    if (r && r.success) okCount++;
+                    else {
+                        const raw = r?.sourceKey || '';
+                        const name = (raw.endsWith('/') ? raw.slice(0, -1) : raw).split('/').pop() || raw;
+                        errors.push(`- ${escapeHtml(name)}: ${escapeHtml(r?.error || '未知错误')}`);
+                    }
+                }
+                if (errors.length > 0) {
+                    showNotification(`移动完成：${okCount} 个成功，${errors.length} 个失败<br>${errors.join('<br>')}`, 'error', 6000);
+                } else {
+                    showNotification(`成功移动了 ${okCount || keysToMove.length} 个项目`, 'success');
+                }
                 toggleSelectionMode(false);
                 refreshAfterMutation(true);
             });

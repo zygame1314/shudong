@@ -7,3 +7,5 @@ wrangler.jsonc
 .assetsignore
 README.md
 LICENSE
+migrations
+tests

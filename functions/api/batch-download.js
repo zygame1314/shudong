@@ -1,3 +1,10 @@
+import {
+  BATCH_DEFAULT_EXPIRES_IN_SECONDS,
+  generateSignedToken,
+  getSigningSecret,
+} from './_signing.js';
+import { escapeLikePattern, isValidKey } from './key-utils.js';
+
 const addCorsHeaders = (headers = {}) => {
   const allowedOrigin = '*';
   return {
@@ -7,16 +14,7 @@ const addCorsHeaders = (headers = {}) => {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
 };
-async function generateToken(key, secret, expiration = 86400) {
-  const expires = Date.now() + expiration * 1000;
-  const tokenPayload = `${key}:${expires}`;
-  const encoder = new TextEncoder();
-  const keyData = encoder.encode(secret);
-  const cryptoKey = await crypto.subtle.importKey('raw', keyData, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const signatureData = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(tokenPayload));
-  const token = btoa(String.fromCharCode(...new Uint8Array(signatureData))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  return { token, expires };
-}
+
 function verifyPassword(request, env) {
   const correctPassword = env.AUTH_PASSWORD;
   if (!correctPassword) return false;
@@ -24,6 +22,7 @@ function verifyPassword(request, env) {
   if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
   return authHeader.substring(7) === correctPassword;
 }
+
 export async function onRequestPost({ request, env }) {
   if (!verifyPassword(request, env)) {
     return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), {
@@ -54,6 +53,12 @@ export async function onRequestPost({ request, env }) {
       headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
+  if (keys.some((key) => !isValidKey(key))) {
+    return new Response(JSON.stringify({ success: false, error: 'Invalid key in keys array.' }), {
+      status: 400,
+      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+    });
+  }
   const DB = env.DB;
   if (!DB) {
     return new Response(JSON.stringify({ success: false, error: 'Server configuration error (D1 binding).' }), {
@@ -61,54 +66,74 @@ export async function onRequestPost({ request, env }) {
       headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
+  const secret = getSigningSecret(env);
+  if (!secret) {
+    console.error("Server config error: 'PREVIEW_SECRET' is not configured.");
+    return new Response(JSON.stringify({ success: false, error: 'Server configuration error' }), {
+      status: 500,
+      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+    });
+  }
+
   const allFilesMap = new Map();
   for (const key of keys) {
     const isDirectory = key.endsWith('/');
     if (isDirectory) {
-      const filesInDirStmt = DB.prepare('SELECT key, size FROM files WHERE key LIKE ? AND is_directory = FALSE');
-      const { results: filesInDir } = await filesInDirStmt.bind(`${key}%`).all();
+      const escapedPrefix = `${escapeLikePattern(key)}%`;
+      const filesInDirStmt = DB.prepare("SELECT key, size FROM files WHERE key LIKE ? ESCAPE '\\' AND is_directory = FALSE");
+      const { results: filesInDir } = await filesInDirStmt.bind(escapedPrefix).all();
       if (filesInDir) {
         const baseDir = key.slice(0, -1);
         const lastSlash = baseDir.lastIndexOf('/');
         const rootPrefix = lastSlash >= 0 ? baseDir.slice(0, lastSlash + 1) : '';
         for (const file of filesInDir) {
-          const relPath = rootPrefix && file.key.startsWith(rootPrefix)
-            ? file.key.slice(rootPrefix.length)
-            : file.key;
-          allFilesMap.set(file.key, {
-            key: file.key,
-            size: file.size || 0,
-            relativePath: relPath
-          });
+          if (typeof file.key === 'string' && file.key.startsWith(key)) {
+            const relPath = rootPrefix && file.key.startsWith(rootPrefix)
+              ? file.key.slice(rootPrefix.length)
+              : file.key;
+            allFilesMap.set(file.key, {
+              key: file.key,
+              size: file.size || 0,
+              relativePath: relPath,
+            });
+          }
         }
       }
     } else {
-      const fileRow = await DB.prepare('SELECT key, size FROM files WHERE key = ? AND is_directory = FALSE').bind(key).first();
+      const singleStmt = DB.prepare('SELECT key, size FROM files WHERE key = ? AND is_directory = FALSE').bind(key);
+      const fileRow = typeof singleStmt.first === 'function'
+        ? await singleStmt.first()
+        : (await singleStmt.all())?.results?.[0];
       allFilesMap.set(key, {
         key,
         size: fileRow?.size || 0,
-        relativePath: key.split('/').pop()
+        relativePath: key.split('/').pop(),
       });
     }
   }
+
   if (allFilesMap.size === 0 && keys.length > 0) {
     return new Response(JSON.stringify({ success: false, error: '选择的项目中没有可下载的文件。' }), {
       status: 404,
       headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
+
   try {
-    const secret = env.PREVIEW_SECRET || 'default-secret';
     const signedUrls = [];
     for (const fileInfo of allFilesMap.values()) {
-      const { token, expires } = await generateToken(fileInfo.key, secret);
+      const { token, expires } = await generateSignedToken(
+        fileInfo.key,
+        secret,
+        BATCH_DEFAULT_EXPIRES_IN_SECONDS
+      );
       const urlPath = `/api/download/${encodeURIComponent(fileInfo.key)}?token=${token}&expires=${expires}`;
       signedUrls.push({
         key: fileInfo.key,
         filename: fileInfo.key.split('/').pop(),
         relativePath: fileInfo.relativePath,
         size: fileInfo.size,
-        urlPath: urlPath
+        urlPath: urlPath,
       });
     }
     if (signedUrls.length === 0) {
@@ -128,6 +153,7 @@ export async function onRequestPost({ request, env }) {
     });
   }
 }
+
 export async function onRequest(context) {
   if (context.request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: addCorsHeaders() });

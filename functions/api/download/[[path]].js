@@ -1,3 +1,6 @@
+import { getSigningSecret, verifySignature } from '../_signing.js';
+import { resolveDownloadHeadersPolicy } from '../_mime.js';
+
 const addCorsHeaders = (headers = {}) => {
   return {
     ...headers,
@@ -16,23 +19,11 @@ const MIME_FALLBACK = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ppt: 'application/vnd.ms-powerpoint',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp',
   mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
   mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', flac: 'audio/flac', aac: 'audio/aac',
 };
-async function verifySignature(signature, key, expires, secret) {
-  if (Date.now() > parseInt(expires)) {
-    console.log("Token expired");
-    return false;
-  }
-  const tokenPayload = `${key}:${expires}`;
-  const encoder = new TextEncoder();
-  const keyData = encoder.encode(secret);
-  const cryptoKey = await crypto.subtle.importKey('raw', keyData, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const signatureData = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(tokenPayload));
-  const expectedSignature = btoa(String.fromCharCode(...new Uint8Array(signatureData))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  return signature === expectedSignature;
-}
+
 function verifyPassword(request, env) {
   const correctPassword = env.AUTH_PASSWORD;
   if (!correctPassword) return false;
@@ -41,6 +32,7 @@ function verifyPassword(request, env) {
   const providedPassword = authHeader.substring(7);
   return providedPassword === correctPassword;
 }
+
 export async function onRequest(context) {
   const { request, env, params } = context;
   const path = params.path;
@@ -52,26 +44,38 @@ export async function onRequest(context) {
   if (path.length >= 3) {
     const [signature, expires, ...keyParts] = path;
     key = decodeURIComponent(keyParts.join('/'));
-    const secret = env.PREVIEW_SECRET || 'default-secret';
+    const secret = getSigningSecret(env);
+    if (!secret) {
+      console.error("Server config error: 'PREVIEW_SECRET' is not configured.");
+      return new Response(JSON.stringify({ success: false, error: 'Server configuration error' }), {
+        status: 500,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
     isAuthorized = await verifySignature(signature, key, expires, secret);
     if (!isAuthorized) {
-        console.error(`Path-based auth failed for key "${key}". Signature: ${signature}, Expires: ${expires}`);
+      console.error(`Path-based auth failed for key "${key}".`);
     }
-  }
-  else if (path.length === 1) {
+  } else if (path.length === 1) {
     key = decodeURIComponent(path[0]);
     if (verifyPassword(request, env)) {
       isAuthorized = true;
-    }
-    else {
+    } else {
       const url = new URL(request.url);
       const token = url.searchParams.get('token');
       const expires = url.searchParams.get('expires');
       if (token && expires) {
-        const secret = env.PREVIEW_SECRET || 'default-secret';
+        const secret = getSigningSecret(env);
+        if (!secret) {
+          console.error("Server config error: 'PREVIEW_SECRET' is not configured.");
+          return new Response(JSON.stringify({ success: false, error: 'Server configuration error' }), {
+            status: 500,
+            headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+          });
+        }
         isAuthorized = await verifySignature(token, key, expires, secret);
         if (!isAuthorized) {
-            console.error(`Query-based auth failed for key "${key}". Token: ${token}, Expires: ${expires}`);
+          console.error(`Query-based auth failed for key "${key}".`);
         }
       }
     }
@@ -84,8 +88,8 @@ export async function onRequest(context) {
   }
   if (!key) {
     return new Response(JSON.stringify({ success: false, error: 'Invalid file path' }), {
-        status: 400,
-        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      status: 400,
+      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
   try {
@@ -102,17 +106,22 @@ export async function onRequest(context) {
       }
       const headHeaders = new Headers();
       if (typeof headObj.writeHttpMetadata === 'function') headObj.writeHttpMetadata(headHeaders);
-      if (!headHeaders.get('Content-Type') && MIME_FALLBACK[ext]) {
-        headHeaders.set('Content-Type', MIME_FALLBACK[ext]);
+      if (!headHeaders.get('content-type') && MIME_FALLBACK[ext]) {
+        headHeaders.set('content-type', MIME_FALLBACK[ext]);
       }
       if (headObj.httpEtag) headHeaders.set('etag', headObj.httpEtag);
       headHeaders.set('Accept-Ranges', 'bytes');
-      headHeaders.set(
-        'Content-Disposition',
-        `${isInline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(filename)}`
-      );
-      headHeaders.set('Content-Length', String(headObj.size));
-      headHeaders.set('Cache-Control', 'public, max-age=300');
+      const policy = resolveDownloadHeadersPolicy(headHeaders.get('content-type'), isInline);
+      headHeaders.set('Content-Type', policy.contentType);
+      headHeaders.set('X-Content-Type-Options', policy.xContentTypeOptions);
+      headHeaders.set('Content-Security-Policy', policy.contentSecurityPolicy);
+      headHeaders.set('Content-Disposition', `${policy.disposition}; filename*=UTF-8''${encodeURIComponent(filename)}`);
+      if (typeof headObj.size === 'number') {
+        headHeaders.set('Content-Length', String(headObj.size));
+      }
+      if (path.length >= 3) {
+        headHeaders.set('Cache-Control', 'public, max-age=300');
+      }
       for (const [k, value] of Object.entries(addCorsHeaders())) headHeaders.set(k, value);
       return new Response(null, { status: 200, headers: headHeaders });
     }
@@ -127,18 +136,18 @@ export async function onRequest(context) {
     }
     const headers = new Headers();
     object.writeHttpMetadata(headers);
-    if (!headers.get('Content-Type') && MIME_FALLBACK[ext]) {
-      headers.set('Content-Type', MIME_FALLBACK[ext]);
+    if (!headers.get('content-type') && MIME_FALLBACK[ext]) {
+      headers.set('content-type', MIME_FALLBACK[ext]);
     }
     headers.set('etag', object.httpEtag);
     headers.set('Accept-Ranges', 'bytes');
-    if (isInline) {
-        headers.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(filename)}`);
-    } else {
-        headers.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
-    }
+    const policy = resolveDownloadHeadersPolicy(headers.get('content-type'), isInline);
+    headers.set('Content-Type', policy.contentType);
+    headers.set('X-Content-Type-Options', policy.xContentTypeOptions);
+    headers.set('Content-Security-Policy', policy.contentSecurityPolicy);
+    headers.set('Content-Disposition', `${policy.disposition}; filename*=UTF-8''${encodeURIComponent(filename)}`);
     if (path.length >= 3) {
-        headers.set('Cache-Control', 'public, max-age=300');
+      headers.set('Cache-Control', 'public, max-age=300');
     }
     let status = 200;
     if (rangeHeader && object.range) {
@@ -153,7 +162,7 @@ export async function onRequest(context) {
     }
     const corsHeaders = addCorsHeaders();
     for (const [k, value] of Object.entries(corsHeaders)) {
-        headers.set(k, value);
+      headers.set(k, value);
     }
     const isInitialRequest = !rangeHeader || (object.range && (object.range.offset ?? 0) === 0);
     if (isInitialRequest) {
@@ -175,8 +184,8 @@ export async function onRequest(context) {
   } catch (error) {
     console.error(`Error fetching key "${key}" from R2:`, error);
     return new Response(JSON.stringify({ success: false, error: 'Failed to fetch file from storage.' }), {
-        status: 500,
-        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      status: 500,
+      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
 }

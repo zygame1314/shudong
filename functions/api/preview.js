@@ -1,3 +1,8 @@
+import { generateSignedToken, getSigningSecret, parseExpiresIn } from './_signing.js';
+import { DEFAULT_BINARY_MIME, getSafeInlineMimeType } from './_mime.js';
+
+const MAX_TEXT_PREVIEW_BYTES = 5 * 1024 * 1024;
+
 const addCorsHeaders = (headers = {}) => {
   return {
     ...headers,
@@ -6,6 +11,7 @@ const addCorsHeaders = (headers = {}) => {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   };
 };
+
 function verifyPassword(request, env) {
   const correctPassword = env.AUTH_PASSWORD;
   if (!correctPassword) {
@@ -18,6 +24,7 @@ function verifyPassword(request, env) {
   const providedPassword = authHeader.substring(7);
   return providedPassword === correctPassword;
 }
+
 export async function onRequest(context) {
   const { request, env } = context;
   if (request.method === 'OPTIONS') {
@@ -48,9 +55,9 @@ export async function onRequest(context) {
   }
   const url = new URL(request.url);
   const key = url.searchParams.get('key');
-    const isOfficePreview = url.searchParams.get('office') === 'true';
-    const isInline = url.searchParams.get('inline') === 'true';
-    const previewType = url.searchParams.get('type');
+  const isOfficePreview = url.searchParams.get('office') === 'true';
+  const isInline = url.searchParams.get('inline') === 'true';
+  const previewType = url.searchParams.get('type');
   if (!key) {
     return new Response(JSON.stringify({
       success: false,
@@ -64,23 +71,6 @@ export async function onRequest(context) {
   }
   try {
     if (previewType === 'text') {
-      const head = await R2_BUCKET.head(key);
-      if (head === null) {
-        return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
-          status: 404,
-          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
-        });
-      }
-      const MAX_TEXT_PREVIEW_SIZE = 5 * 1024 * 1024;
-      if (head.size > MAX_TEXT_PREVIEW_SIZE) {
-        return new Response(JSON.stringify({
-          success: false,
-          error: '文本文件超过 5MB，不支持在线预览，请下载查看。'
-        }), {
-          status: 413,
-          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
-        });
-      }
       const object = await R2_BUCKET.get(key);
       if (object === null) {
         return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
@@ -88,11 +78,16 @@ export async function onRequest(context) {
           headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
         });
       }
+      if (typeof object.size === 'number' && object.size > MAX_TEXT_PREVIEW_BYTES) {
+        return new Response(JSON.stringify({ success: false, error: '文本文件超过 5MB，请直接下载查看。' }), {
+          status: 413,
+          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+        });
+      }
       const textContent = await object.text();
       return new Response(JSON.stringify({
         success: true,
-        content: textContent,
-        size: head.size
+        content: textContent
       }), {
         status: 200,
         headers: addCorsHeaders({
@@ -100,22 +95,33 @@ export async function onRequest(context) {
         }),
       });
     }
-    const head = await R2_BUCKET.head(key);
-    if (head === null) {
+    const secret = getSigningSecret(env);
+    if (!secret) {
+      console.error("Server config error: 'PREVIEW_SECRET' is not configured.");
+      return new Response(JSON.stringify({ success: false, error: 'Server configuration error' }), {
+        status: 500,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
+    const expiresInResult = parseExpiresIn(url.searchParams.get('expiresIn'));
+    if (!expiresInResult.valid) {
+      return new Response(JSON.stringify({ success: false, error: expiresInResult.error }), {
+        status: 400,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
+    const objectHead = await R2_BUCKET.head(key);
+    if (objectHead === null) {
       return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
         status: 404,
         headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
       });
     }
-    const expiresIn = url.searchParams.get('expiresIn') ? parseInt(url.searchParams.get('expiresIn')) : 300;
-    const expires = Date.now() + expiresIn * 1000;
-    const tokenPayload = `${key}:${expires}`;
-    const secret = env.PREVIEW_SECRET || 'default-secret';
-    const encoder = new TextEncoder();
-    const keyData = encoder.encode(secret);
-    const cryptoKey = await crypto.subtle.importKey('raw', keyData, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    const signatureData = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(tokenPayload));
-    const signature = btoa(String.fromCharCode(...new Uint8Array(signatureData))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+    const { token: signature, expires } = await generateSignedToken(
+      key,
+      secret,
+      expiresInResult.value
+    );
     const customDomain = env.CDN_DOMAIN;
     const baseUrl = customDomain ? `https://${customDomain}` : new URL(request.url).origin;
     let previewUrl;
@@ -127,10 +133,15 @@ export async function onRequest(context) {
         previewUrl += '&inline=true';
       }
     }
-    return new Response(JSON.stringify({ success: true, url: previewUrl }), {
-      status: 200,
-      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
-    });
+    const effectiveContentType =
+      getSafeInlineMimeType(objectHead.httpMetadata?.contentType) || DEFAULT_BINARY_MIME;
+    return new Response(
+      JSON.stringify({ success: true, url: previewUrl, contentType: effectiveContentType }),
+      {
+        status: 200,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      }
+    );
   } catch (error) {
     console.error(`Error generating preview URL for key "${key}":`, error);
     return new Response(JSON.stringify({ success: false, error: 'Failed to generate preview URL.' }), {
