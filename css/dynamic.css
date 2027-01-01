@@ -1,0 +1,135 @@
+.u-hidden {
+    display: none !important;
+}
+
+.u-block {
+    display: block !important;
+}
+
+.u-flex {
+    display: flex !important;
+}
+
+.u-inline-block {
+    display: inline-block !important;
+}
+
+.u-inline-flex {
+    display: inline-flex !important;
+}
+
+.u-margin-top-small {
+    margin-top: 0.5rem !important;
+}
+
+.u-margin-right-small {
+    margin-right: 0.5rem !important;
+}
+
+.u-margin-left-small {
+    margin-left: 4px !important;
+}
+
+.u-font-small {
+    font-size: 0.8em !important;
+}
+
+.u-font-large-icon {
+    font-size: 2rem;
+    margin-bottom: 1rem;
+    display: block;
+}
+
+.u-font-large-icon.opacity-medium {
+    opacity: 0.6;
+}
+
+.u-font-large-icon.opacity-low {
+    opacity: 0.5;
+}
+
+.u-text-secondary-small {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    margin-top: 0.5rem;
+    display: block;
+}
+
+.u-color-error {
+    color: var(--error);
+}
+
+.u-loading-spinner-container {
+    margin: 20px auto;
+}
+
+.u-overflow-auto {
+    overflow: auto !important;
+}
+
+.u-no-overflow {
+    overflow: hidden !important;
+}
+
+.particle,
+.particle-base {
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+.particle-base {
+    transform-origin: center center;
+}
+
+.particle-base i {
+    line-height: 1;
+    transform: translateZ(0);
+}
+
+@media (max-width: 1024px),
+(hover: none) and (pointer: coarse) {
+
+    .graph-view-btn,
+    #graph-sidebar-divider {
+        display: none !important;
+    }
+}
+
+.graph-view-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    margin-top: 1rem;
+    background: linear-gradient(135deg,
+            rgba(var(--primary-rgb), 0.15) 0%,
+            rgba(var(--primary-rgb), 0.1) 100%);
+    border: 1px solid rgba(var(--primary-rgb), 0.3);
+    border-radius: 10px;
+    color: var(--primary-color);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.3s ease, border-color 0.3s ease, transform 0.3s ease;
+    transform-origin: center center;
+    will-change: transform;
+    backface-visibility: hidden;
+}
+
+.graph-view-btn:hover {
+    background: linear-gradient(135deg,
+            rgba(var(--primary-rgb), 0.25) 0%,
+            rgba(var(--primary-rgb), 0.15) 100%);
+    border-color: var(--primary-color);
+    transform: scale(1.02);
+}
+
+.graph-view-btn i {
+    font-size: 1.1rem;
+}

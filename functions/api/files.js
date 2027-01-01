@@ -22,6 +22,86 @@ function verifyPassword(request, env) {
   return providedPassword === correctPassword;
 }
 const DEFAULT_PAGE_SIZE = 20;
+
+const FILTER_EXTENSIONS = {
+  pdf: new Set(['pdf']),
+  doc: new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md', 'csv', 'rtf', 'odt', 'ods', 'odp']),
+  image: new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico']),
+  video: new Set(['mp4', 'webm', 'mov', 'avi', 'mkv', 'flv', 'wmv']),
+  audio: new Set(['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac']),
+  archive: new Set(['zip', 'rar', '7z', 'tar', 'gz', 'bz2']),
+};
+
+function getFileExtension(name) {
+  if (!name || typeof name !== 'string') return '';
+  const idx = name.lastIndexOf('.');
+  return idx >= 0 ? name.slice(idx + 1).toLowerCase() : '';
+}
+
+function matchesFilter(item, filter) {
+  if (!filter || filter === 'all') return true;
+  if (filter === 'folder') return !!item.isDirectory;
+  if (item.isDirectory) return false;
+  const extSet = FILTER_EXTENSIONS[filter];
+  if (!extSet) return true;
+  return extSet.has(getFileExtension(item.name));
+}
+
+function getTimeValue(value) {
+  if (!value) return 0;
+  let iso = String(value).trim();
+  if (iso.includes(' ')) iso = iso.replace(' ', 'T');
+  if (!/[zZ]$|[+-]\d{2}:?\d{2}$/.test(iso)) iso += 'Z';
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? 0 : t;
+}
+
+function sortItems(items, sort = 'name-asc') {
+  return items.sort((a, b) => {
+    if (!!a.isDirectory !== !!b.isDirectory) {
+      return a.isDirectory ? -1 : 1;
+    }
+    switch (sort) {
+      case 'name-desc':
+        return b.name.localeCompare(a.name, 'zh-CN', { numeric: true });
+      case 'date-desc':
+        return getTimeValue(b.uploaded) - getTimeValue(a.uploaded);
+      case 'date-asc':
+        return getTimeValue(a.uploaded) - getTimeValue(b.uploaded);
+      case 'size-desc':
+        return (b.size || 0) - (a.size || 0);
+      case 'size-asc':
+        return (a.size || 0) - (b.size || 0);
+      case 'downloads-desc':
+        return (b.downloads || 0) - (a.downloads || 0);
+      case 'downloads-asc':
+        return (a.downloads || 0) - (b.downloads || 0);
+      case 'name-asc':
+      default:
+        return a.name.localeCompare(b.name, 'zh-CN', { numeric: true });
+    }
+  });
+}
+
+function parseSearchQuery(raw) {
+  const tokens = String(raw || '').trim().split(/\s+/).filter(Boolean);
+  const includes = [];
+  const excludes = [];
+  let isNot = false;
+  for (const token of tokens) {
+    if (token.toUpperCase() === 'NOT') {
+      isNot = true;
+      continue;
+    }
+    if (isNot) {
+      excludes.push(token);
+      isNot = false;
+    } else {
+      includes.push(token);
+    }
+  }
+  return { includes, excludes };
+}
 export async function onRequestGet({ request, env }) {
   if (!verifyPassword(request, env)) {
     return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), {
@@ -142,52 +222,58 @@ export async function onRequestGet({ request, env }) {
   }
   const prefix = url.searchParams.get('prefix') || '';
   const searchTerm = url.searchParams.get('search');
-  const page = parseInt(url.searchParams.get('page')) || 1;
-  const limit = parseInt(url.searchParams.get('limit')) || DEFAULT_PAGE_SIZE;
+  const filter = (url.searchParams.get('filter') || 'all').toLowerCase();
+  const sort = (url.searchParams.get('sort') || 'name-asc').toLowerCase();
+  const page = Math.max(1, parseInt(url.searchParams.get('page'), 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || DEFAULT_PAGE_SIZE));
   const offset = (page - 1) * limit;
   try {
-    if (searchTerm) {
-      console.log(`Performing global search for: "${searchTerm}", page: ${page}, limit: ${limit}`);
-      let filesResults;
-      let totalItems;
-      const useFTS = searchTerm.length > 3;
+    if (searchTerm && searchTerm.trim()) {
+      const trimmedSearch = searchTerm.trim();
+      console.log(`Performing global search for: "${trimmedSearch}", filter: ${filter}, sort: ${sort}, page: ${page}, limit: ${limit}`);
+      const { includes, excludes } = parseSearchQuery(trimmedSearch);
+      let filesResults = [];
       let ftsSuccess = false;
-      if (useFTS) {
+      const canUseFTS = excludes.length === 0 && includes.length === 1 && includes[0].length > 3;
+      if (canUseFTS) {
         try {
-          const escapedTerm = searchTerm.replace(/"/g, '""');
-          const ftsQuery = `"${escapedTerm}"*`; 
-          const countStmt = DB.prepare('SELECT COUNT(*) as total FROM files_fts WHERE name MATCH ?');
-          const countResult = await countStmt.bind(ftsQuery).first();
-          if (countResult) {
-             totalItems = countResult.total;
-             const searchStmt = DB.prepare(`
-                SELECT files.key, files.name, files.size, files.uploaded, files.is_directory, files.parent_path, files.downloads 
-                FROM files 
-                JOIN files_fts ON files.rowid = files_fts.rowid 
-                WHERE files_fts.name MATCH ? 
-                ORDER BY files.is_directory DESC, files.name ASC 
-                LIMIT ? OFFSET ?
-             `);
-             const { results } = await searchStmt.bind(ftsQuery, limit, offset).all();
-             filesResults = results;
-             ftsSuccess = true;
-          }
+          const escapedTerm = includes[0].replace(/"/g, '""');
+          const ftsQuery = `"${escapedTerm}"*`;
+          const searchStmt = DB.prepare(`
+            SELECT files.key, files.name, files.size, files.uploaded, files.is_directory, files.parent_path, files.downloads
+            FROM files
+            JOIN files_fts ON files.rowid = files_fts.rowid
+            WHERE files_fts.name MATCH ?
+          `);
+          const { results } = await searchStmt.bind(ftsQuery).all();
+          filesResults = results || [];
+          ftsSuccess = true;
         } catch (error) {
           console.warn('FTS5 search attempt failed, falling back to LIKE. Error:', error);
           ftsSuccess = false;
         }
       }
-      if (!useFTS || !ftsSuccess) {
-          const searchCondition = `%${searchTerm}%`;
-          const countStmt = DB.prepare('SELECT COUNT(*) as total FROM files WHERE name LIKE ?');
-          const { total } = await countStmt.bind(searchCondition).first();
-          totalItems = total;
-          const searchStmt = DB.prepare('SELECT key, name, size, uploaded, is_directory, parent_path, downloads FROM files WHERE name LIKE ? ORDER BY is_directory DESC, name ASC LIMIT ? OFFSET ?');
-          const { results } = await searchStmt.bind(searchCondition, limit, offset).all();
-          filesResults = results;
+      if (!canUseFTS || !ftsSuccess) {
+        const whereParts = [];
+        const binds = [];
+        for (const inc of includes) {
+          whereParts.push('name LIKE ?');
+          binds.push(`%${inc}%`);
+        }
+        for (const exc of excludes) {
+          whereParts.push('name NOT LIKE ?');
+          binds.push(`%${exc}%`);
+        }
+        const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
+        const searchStmt = DB.prepare(`
+          SELECT key, name, size, uploaded, is_directory, parent_path, downloads
+          FROM files
+          ${whereSql}
+        `);
+        const { results } = binds.length > 0 ? await searchStmt.bind(...binds).all() : await searchStmt.all();
+        filesResults = results || [];
       }
-      const totalPages = Math.ceil(totalItems / limit);
-      const responseItems = filesResults.map(f => ({
+      let responseItems = filesResults.map(f => ({
         key: f.key,
         name: f.name,
         size: f.size,
@@ -197,47 +283,56 @@ export async function onRequestGet({ request, env }) {
         downloads: f.downloads || 0,
         isSearchResult: true
       }));
+      responseItems = responseItems.filter(item => matchesFilter(item, filter));
+      sortItems(responseItems, sort);
+      const totalItems = responseItems.length;
+      const totalPages = Math.max(1, Math.ceil(totalItems / limit));
+      const paginatedItems = responseItems.slice(offset, offset + limit);
       return new Response(JSON.stringify({
         success: true,
-        files: responseItems,
+        files: paginatedItems,
         directories: [],
         isGlobalSearch: true,
         currentPage: page,
         totalPages: totalPages,
         totalItems: totalItems,
-        limit: limit
+        limit: limit,
+        filter,
+        sort
       }), {
         status: 200,
         headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
       });
     } else {
-      console.log(`Listing files for prefix: "${prefix}", page: ${page}, limit: ${limit}`);
+      console.log(`Listing files for prefix: "${prefix}", filter: ${filter}, sort: ${sort}, page: ${page}, limit: ${limit}`);
       const filesStmt = DB.prepare(
-        'SELECT key, name, size, uploaded, contentType, is_directory, downloads FROM files WHERE parent_path = ? AND is_directory = FALSE ORDER BY name ASC'
+        'SELECT key, name, size, uploaded, contentType, is_directory, downloads FROM files WHERE parent_path = ? AND is_directory = FALSE'
       );
       const { results: filesFromDb } = await filesStmt.bind(prefix).all();
-      const fileList = filesFromDb.map(f => ({
+      const fileList = (filesFromDb || []).map(f => ({
         key: f.key,
         name: f.name,
         size: f.size,
         uploaded: f.uploaded,
         contentType: f.contentType,
-        isDirectory: f.is_directory,
+        isDirectory: false,
         downloads: f.downloads || 0
       }));
       const dirsStmt = DB.prepare(
-        'SELECT key, name, size, uploaded, contentType, is_directory FROM files WHERE parent_path = ? AND is_directory = TRUE ORDER BY name ASC'
+        'SELECT key, name, size, uploaded, contentType, is_directory FROM files WHERE parent_path = ? AND is_directory = TRUE'
       );
       const { results: dirsFromDb } = await dirsStmt.bind(prefix).all();
-      const sortedDirectories = dirsFromDb.map(d => ({
+      const dirList = (dirsFromDb || []).map(d => ({
         key: d.key,
         name: d.name,
-        isDirectory: d.is_directory
+        size: d.size || 0,
+        uploaded: d.uploaded,
+        isDirectory: true
       }));
-      const sortedFiles = fileList.sort((a, b) => a.name.localeCompare(b.name));
-      const combinedItems = [...sortedDirectories, ...sortedFiles];
+      const combinedItems = [...dirList, ...fileList].filter(item => matchesFilter(item, filter));
+      sortItems(combinedItems, sort);
       const totalItems = combinedItems.length;
-      const totalPages = Math.ceil(totalItems / limit);
+      const totalPages = Math.max(1, Math.ceil(totalItems / limit));
       const paginatedCombinedItems = combinedItems.slice(offset, offset + limit);
       const responseDirectories = paginatedCombinedItems.filter(item => item.isDirectory);
       const responseFiles = paginatedCombinedItems.filter(item => !item.isDirectory);
@@ -250,7 +345,9 @@ export async function onRequestGet({ request, env }) {
         currentPage: page,
         totalPages: totalPages,
         totalItems: totalItems,
-        limit: limit
+        limit: limit,
+        filter,
+        sort
       }), {
         status: 200,
         headers: addCorsHeaders({ 'Content-Type': 'application/json' }),

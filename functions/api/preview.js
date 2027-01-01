@@ -63,23 +63,48 @@ export async function onRequest(context) {
     });
   }
   try {
-    const object = await R2_BUCKET.get(key);
-    if (object === null) {
-      return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
-        status: 404,
-        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
-      });
-    }
     if (previewType === 'text') {
+      const head = await R2_BUCKET.head(key);
+      if (head === null) {
+        return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
+          status: 404,
+          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+        });
+      }
+      const MAX_TEXT_PREVIEW_SIZE = 5 * 1024 * 1024;
+      if (head.size > MAX_TEXT_PREVIEW_SIZE) {
+        return new Response(JSON.stringify({
+          success: false,
+          error: '文本文件超过 5MB，不支持在线预览，请下载查看。'
+        }), {
+          status: 413,
+          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+        });
+      }
+      const object = await R2_BUCKET.get(key);
+      if (object === null) {
+        return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
+          status: 404,
+          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+        });
+      }
       const textContent = await object.text();
       return new Response(JSON.stringify({
         success: true,
-        content: textContent
+        content: textContent,
+        size: head.size
       }), {
         status: 200,
         headers: addCorsHeaders({
           'Content-Type': 'application/json'
         }),
+      });
+    }
+    const head = await R2_BUCKET.head(key);
+    if (head === null) {
+      return new Response(JSON.stringify({ success: false, error: 'File not found.' }), {
+        status: 404,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
       });
     }
     const expiresIn = url.searchParams.get('expiresIn') ? parseInt(url.searchParams.get('expiresIn')) : 300;

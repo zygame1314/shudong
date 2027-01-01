@@ -61,36 +61,53 @@ export async function onRequestPost({ request, env }) {
       headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
     });
   }
-  const allFileKeysToProcess = new Set();
+  const allFilesMap = new Map();
   for (const key of keys) {
-      const isDirectory = key.endsWith('/');
-      if (isDirectory) {
-          const filesInDirStmt = DB.prepare('SELECT key FROM files WHERE key LIKE ? AND is_directory = FALSE');
-          const { results: filesInDir } = await filesInDirStmt.bind(`${key}%`).all();
-          if (filesInDir) {
-              for (const file of filesInDir) {
-                  allFileKeysToProcess.add(file.key);
-              }
-          }
-      } else {
-          allFileKeysToProcess.add(key);
+    const isDirectory = key.endsWith('/');
+    if (isDirectory) {
+      const filesInDirStmt = DB.prepare('SELECT key, size FROM files WHERE key LIKE ? AND is_directory = FALSE');
+      const { results: filesInDir } = await filesInDirStmt.bind(`${key}%`).all();
+      if (filesInDir) {
+        const baseDir = key.slice(0, -1);
+        const lastSlash = baseDir.lastIndexOf('/');
+        const rootPrefix = lastSlash >= 0 ? baseDir.slice(0, lastSlash + 1) : '';
+        for (const file of filesInDir) {
+          const relPath = rootPrefix && file.key.startsWith(rootPrefix)
+            ? file.key.slice(rootPrefix.length)
+            : file.key;
+          allFilesMap.set(file.key, {
+            key: file.key,
+            size: file.size || 0,
+            relativePath: relPath
+          });
+        }
       }
-  }
-  if (allFileKeysToProcess.size === 0 && keys.length > 0) { 
-       return new Response(JSON.stringify({ success: false, error: '选择的项目中没有可下载的文件。' }), {
-          status: 404, 
-          headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+    } else {
+      const fileRow = await DB.prepare('SELECT key, size FROM files WHERE key = ? AND is_directory = FALSE').bind(key).first();
+      allFilesMap.set(key, {
+        key,
+        size: fileRow?.size || 0,
+        relativePath: key.split('/').pop()
       });
+    }
+  }
+  if (allFilesMap.size === 0 && keys.length > 0) {
+    return new Response(JSON.stringify({ success: false, error: '选择的项目中没有可下载的文件。' }), {
+      status: 404,
+      headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+    });
   }
   try {
     const secret = env.PREVIEW_SECRET || 'default-secret';
     const signedUrls = [];
-    for (const fileKey of allFileKeysToProcess) {
-      const { token, expires } = await generateToken(fileKey, secret);
-      const urlPath = `/api/download/${encodeURIComponent(fileKey)}?token=${token}&expires=${expires}`;
+    for (const fileInfo of allFilesMap.values()) {
+      const { token, expires } = await generateToken(fileInfo.key, secret);
+      const urlPath = `/api/download/${encodeURIComponent(fileInfo.key)}?token=${token}&expires=${expires}`;
       signedUrls.push({
-        key: fileKey,
-        filename: fileKey.split('/').pop(),
+        key: fileInfo.key,
+        filename: fileInfo.key.split('/').pop(),
+        relativePath: fileInfo.relativePath,
+        size: fileInfo.size,
         urlPath: urlPath
       });
     }

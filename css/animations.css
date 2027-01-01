@@ -1,0 +1,1890 @@
+@keyframes gradientShift {
+
+    0%,
+    100% {
+        background-position: 0% 50%;
+    }
+
+    50% {
+        background-position: 100% 50%;
+    }
+}
+
+@keyframes particleBgBreath {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.85;
+    }
+}
+
+@keyframes float {
+
+    0%,
+    100% {
+        transform: translateY(0px);
+    }
+
+    50% {
+        transform: translateY(-10px);
+    }
+}
+
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes slideInDown {
+    from {
+        opacity: 0;
+        transform: translateY(-100%);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes pulse {
+
+    0%,
+    100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.05);
+    }
+}
+
+
+@keyframes ai-pulse {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.5;
+    }
+}
+
+@keyframes heartbeat {
+
+    0%,
+    100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.2);
+    }
+}
+
+@keyframes spin {
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes pinRotate {
+
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+
+    25% {
+        transform: rotate(-15deg);
+    }
+
+    75% {
+        transform: rotate(15deg);
+    }
+}
+
+@keyframes checkBounce {
+
+    0%,
+    100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.15);
+    }
+}
+
+@keyframes pinShimmer {
+
+    0%,
+    100% {
+        transform: translateX(-100%) rotate(45deg);
+    }
+
+    50% {
+        transform: translateX(100%) rotate(45deg);
+    }
+}
+
+@keyframes shimmer {
+    0% {
+        background-position: 0% center;
+    }
+
+    100% {
+        background-position: 200% center;
+    }
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes fadeOut {
+    from {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes slideUp {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+}
+
+@keyframes slideDownClose {
+    from {
+        transform: translateY(0);
+        opacity: 1;
+    }
+
+    to {
+        transform: translateY(20px);
+        opacity: 0;
+    }
+}
+
+@keyframes previewBackdropDrift {
+    0% {
+        transform: translate(-50%, -50%) translate(-28px, -16px) scale(0.95);
+        opacity: 0.55;
+    }
+
+    100% {
+        transform: translate(-50%, -50%) translate(24px, 18px) scale(1.12);
+        opacity: 0.85;
+    }
+}
+
+@keyframes previewBackdropDriftAlt {
+    0% {
+        transform: translate(-50%, -50%) translate(30px, 20px) scale(1.08);
+        opacity: 0.45;
+    }
+
+    100% {
+        transform: translate(-50%, -50%) translate(-22px, -20px) scale(0.92);
+        opacity: 0.78;
+    }
+}
+
+@keyframes previewRingSpin {
+    from {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}
+
+@keyframes previewRingSpinReverse {
+    from {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+}
+
+@keyframes previewBracketPulse {
+
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 0.65;
+    }
+
+    50% {
+        transform: scale(0.94);
+        opacity: 1;
+    }
+}
+
+@keyframes previewStackFloat {
+
+    0%,
+    100% {
+        transform: translateY(0px);
+    }
+
+    50% {
+        transform: translateY(-7px);
+    }
+}
+
+@keyframes previewSheetFan1 {
+
+    0%,
+    100% {
+        transform: rotate(-7deg) translate(-8px, 4px);
+    }
+
+    50% {
+        transform: rotate(-10deg) translate(-12px, 6px);
+    }
+}
+
+@keyframes previewSheetFan2 {
+
+    0%,
+    100% {
+        transform: rotate(6deg) translate(8px, 5px);
+    }
+
+    50% {
+        transform: rotate(9deg) translate(12px, 7px);
+    }
+}
+
+@keyframes previewScanBeam {
+    0% {
+        transform: translateY(-30px);
+        opacity: 0;
+    }
+
+    12% {
+        opacity: 1;
+    }
+
+    88% {
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateY(196px);
+        opacity: 0;
+    }
+}
+
+@keyframes previewEmblemFloat {
+
+    0%,
+    100% {
+        transform: translateY(0) scale(1);
+    }
+
+    50% {
+        transform: translateY(-3px) scale(1.05);
+    }
+}
+
+@keyframes previewOrbiter1 {
+    0% {
+        transform: rotate(0deg) translateX(96px) rotate(0deg) scale(0.9);
+        opacity: 0.45;
+    }
+
+    50% {
+        opacity: 1;
+        transform: rotate(180deg) translateX(102px) rotate(-180deg) scale(1.15);
+    }
+
+    100% {
+        transform: rotate(360deg) translateX(96px) rotate(-360deg) scale(0.9);
+        opacity: 0.45;
+    }
+}
+
+@keyframes previewOrbiter2 {
+    0% {
+        transform: rotate(120deg) translateX(114px) rotate(-120deg) scale(1);
+        opacity: 0.85;
+    }
+
+    50% {
+        opacity: 0.4;
+        transform: rotate(300deg) translateX(106px) rotate(-300deg) scale(0.8);
+    }
+
+    100% {
+        transform: rotate(480deg) translateX(114px) rotate(-480deg) scale(1);
+        opacity: 0.85;
+    }
+}
+
+@keyframes previewOrbiter3 {
+    0% {
+        transform: rotate(240deg) translateX(88px) rotate(-240deg) scale(0.85);
+        opacity: 0.5;
+    }
+
+    50% {
+        opacity: 0.95;
+        transform: rotate(60deg) translateX(94px) rotate(-60deg) scale(1.1);
+    }
+
+    100% {
+        transform: rotate(-120deg) translateX(88px) rotate(120deg) scale(0.85);
+        opacity: 0.5;
+    }
+}
+
+@keyframes previewOrbiter4 {
+
+    0%,
+    100% {
+        transform: translate(-84px, 52px) scale(0.85);
+        opacity: 0.35;
+    }
+
+    50% {
+        transform: translate(82px, -54px) scale(1.2);
+        opacity: 0.9;
+    }
+}
+
+@keyframes previewSkeletonShimmer {
+    0% {
+        background-position: 200% 0;
+    }
+
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes previewAudioWave {
+
+    0%,
+    100% {
+        transform: scaleY(0.32);
+        opacity: 0.55;
+    }
+
+    50% {
+        transform: scaleY(1);
+        opacity: 1;
+    }
+}
+
+@keyframes previewTimelineScan {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(260%);
+    }
+}
+
+@keyframes previewLiveDotPulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(var(--pulse-rgb, var(--primary-rgb)), 0.6);
+    }
+
+    75%,
+    100% {
+        box-shadow: 0 0 0 7px rgba(var(--pulse-rgb, var(--primary-rgb)), 0);
+    }
+}
+
+@keyframes previewProgressSheen {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(220%);
+    }
+}
+
+
+@keyframes slideFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes floatingMove {
+
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(0deg);
+    }
+
+    25% {
+        transform: translate(10px, -15px) rotate(90deg);
+    }
+
+    50% {
+        transform: translate(-5px, -25px) rotate(180deg);
+    }
+
+    75% {
+        transform: translate(-15px, -10px) rotate(270deg);
+    }
+}
+
+@keyframes particleFloat {
+    0% {
+        transform: translateY(0px) translateX(0px) rotate(0deg);
+        opacity: 0;
+    }
+
+    10% {
+        opacity: var(--particle-peak-opacity, 0.6);
+    }
+
+    90% {
+        opacity: var(--particle-peak-opacity, 0.6);
+    }
+
+    100% {
+        transform: translateY(-120lvh) translateX(var(--particle-drift, 30px)) rotate(var(--particle-rotate, 360deg));
+        opacity: 0;
+    }
+}
+
+@keyframes particleDrift {
+
+    0%,
+    100% {
+        transform: translateX(0) translateY(0);
+    }
+
+    25% {
+        transform: translateX(15px) translateY(-8px);
+    }
+
+    50% {
+        transform: translateX(-10px) translateY(-18px);
+    }
+
+    75% {
+        transform: translateX(12px) translateY(-6px);
+    }
+}
+
+@keyframes particleFall {
+    0% {
+        transform: translateY(0px) translateX(0px) rotate(0deg);
+        opacity: 0;
+    }
+
+    10% {
+        opacity: var(--particle-peak-opacity, 0.6);
+    }
+
+    90% {
+        opacity: var(--particle-peak-opacity, 0.6);
+    }
+
+    100% {
+        transform: translateY(120lvh) translateX(var(--particle-drift, 30px)) rotate(var(--particle-rotate, 360deg));
+        opacity: 0;
+    }
+}
+
+@keyframes particleRiseFast {
+    0% {
+        transform: translateY(0px) scale(0.85);
+        opacity: 0;
+    }
+
+    15% {
+        opacity: var(--particle-peak-opacity, 0.6);
+    }
+
+    85% {
+        opacity: var(--particle-peak-opacity, 0.6);
+    }
+
+    100% {
+        transform: translateY(-140lvh) scale(1.15);
+        opacity: 0;
+    }
+}
+
+@keyframes particleOrbit {
+    0% {
+        transform: translateX(var(--orbit-x-start, 0)) translateY(var(--orbit-y-start, 0)) rotate(0deg) scale(0.8);
+        opacity: 0;
+    }
+
+    8% {
+        opacity: var(--particle-peak-opacity, 0.75);
+    }
+
+    25% {
+        transform: translateX(var(--orbit-radius-x, 180px)) translateY(0) rotate(180deg) scale(1.08);
+    }
+
+    50% {
+        transform: translateX(0) translateY(calc(var(--orbit-radius-y, 120px) * -1)) rotate(360deg) scale(1.15);
+    }
+
+    75% {
+        transform: translateX(calc(var(--orbit-radius-x, 180px) * -1)) translateY(0) rotate(540deg) scale(1.08);
+    }
+
+    92% {
+        opacity: var(--particle-peak-opacity, 0.75);
+    }
+
+    100% {
+        transform: translateX(0) translateY(calc(var(--orbit-radius-y, 120px) * -2.5)) rotate(720deg) scale(0.85);
+        opacity: 0;
+    }
+}
+
+@keyframes shake-attention {
+
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+
+    10%,
+    30%,
+    50%,
+    70%,
+    90% {
+        transform: translateX(-2px);
+    }
+
+    20%,
+    40%,
+    60%,
+    80% {
+        transform: translateX(2px);
+    }
+}
+
+@keyframes checkbox-pop {
+    0% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.3);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+
+@keyframes dotBounce {
+
+    0%,
+    80%,
+    100% {
+        transform: scale(0.6);
+        opacity: 0.5;
+    }
+
+    40% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+@keyframes nodeGlow {
+
+    0%,
+    100% {
+        filter: drop-shadow(0 0 8px var(--primary-color));
+    }
+
+    50% {
+        filter: drop-shadow(0 0 20px var(--primary-color));
+    }
+}
+
+@keyframes highlightPulse {
+
+    0%,
+    100% {
+        background-color: transparent;
+        border-color: var(--border-color);
+        box-shadow: none;
+    }
+
+    25%,
+    75% {
+        background-color: rgba(var(--primary-rgb), 0.12);
+        border-color: var(--primary-color);
+        box-shadow: 0 0 10px rgba(var(--primary-rgb), 0.2);
+    }
+
+    50% {
+        background-color: rgba(var(--primary-rgb), 0.06);
+        border-color: var(--primary-color);
+        box-shadow: 0 0 6px rgba(var(--primary-rgb), 0.1);
+    }
+}
+
+@keyframes crownFloat {
+
+    0%,
+    100% {
+        transform: translateY(0) rotate(0deg);
+    }
+
+    25% {
+        transform: translateY(-1px) rotate(-3deg);
+    }
+
+    75% {
+        transform: translateY(-1px) rotate(3deg);
+    }
+}
+
+@keyframes ai-icon-pulse {
+
+    0%,
+    100% {
+        opacity: 0.7;
+        transform: translateY(-50%) scale(1);
+    }
+
+    50% {
+        opacity: 1;
+        transform: translateY(-50%) scale(1.1);
+    }
+}
+
+@keyframes slideInLeft {
+    from {
+        transform: translateX(-100%);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+@keyframes slideOutLeft {
+    from {
+        transform: translateX(0);
+        opacity: 1;
+    }
+
+    to {
+        transform: translateX(-120%);
+        opacity: 0;
+    }
+}
+
+@keyframes wrench-spin {
+    0% {
+        transform: rotate(0deg);
+    }
+
+    20% {
+        transform: rotate(-20deg);
+    }
+
+    40% {
+        transform: rotate(20deg);
+    }
+
+    60% {
+        transform: rotate(-20deg);
+    }
+
+    80% {
+        transform: rotate(20deg);
+    }
+
+    100% {
+        transform: rotate(0deg);
+    }
+}
+
+@keyframes dots {
+
+    0%,
+    20% {
+        content: '.';
+    }
+
+    40% {
+        content: '..';
+    }
+
+    60% {
+        content: '...';
+    }
+
+    80%,
+    100% {
+        content: '';
+    }
+}
+
+@keyframes boostPanelSlide {
+    from {
+        opacity: 0;
+        max-height: 0;
+        transform: translateY(-5px);
+    }
+
+    to {
+        opacity: 1;
+        max-height: 500px;
+        transform: translateY(0);
+    }
+}
+
+@keyframes boostPanelSlideReverse {
+    from {
+        opacity: 1;
+        max-height: 500px;
+        transform: translateY(0);
+    }
+
+    to {
+        opacity: 0;
+        max-height: 0;
+        transform: translateY(-5px);
+    }
+}
+
+@keyframes announcementSlideOutLeft {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateX(-24px);
+    }
+}
+
+@keyframes announcementSlideInRight {
+    from {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes announcementSlideOutRight {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+}
+
+@keyframes announcementSlideInLeft {
+    from {
+        opacity: 0;
+        transform: translateX(-24px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes pinnedSlideOutLeft {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateX(-20px);
+    }
+}
+
+@keyframes pinnedSlideInRight {
+    from {
+        opacity: 0;
+        transform: translateX(20px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes pinnedSlideOutRight {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateX(20px);
+    }
+}
+
+@keyframes pinnedSlideInLeft {
+    from {
+        opacity: 0;
+        transform: translateX(-20px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes listOrbitSpin {
+    from {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}
+
+@keyframes listVaultFloat {
+
+    0%,
+    100% {
+        transform: translate3d(0, 0px, 0);
+    }
+
+    50% {
+        transform: translate3d(0, -5px, 0);
+    }
+}
+
+@keyframes listCardFan1 {
+
+    0%,
+    100% {
+        transform: translate3d(-50%, 0, 0) rotate(-6deg);
+    }
+
+    50% {
+        transform: translate3d(-56%, -12px, 0) rotate(-10deg);
+    }
+}
+
+@keyframes listCardFan2 {
+
+    0%,
+    100% {
+        transform: translate3d(-50%, -4px, 0) rotate(0deg);
+    }
+
+    50% {
+        transform: translate3d(-50%, -18px, 0) rotate(0deg);
+    }
+}
+
+@keyframes listCardFan3 {
+
+    0%,
+    100% {
+        transform: translate3d(-50%, 0, 0) rotate(6deg);
+    }
+
+    50% {
+        transform: translate3d(-44%, -12px, 0) rotate(10deg);
+    }
+}
+
+@keyframes listScanSweep {
+    0% {
+        transform: translateY(-16px);
+        opacity: 0;
+    }
+
+    15% {
+        opacity: 1;
+    }
+
+    85% {
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateY(72px);
+        opacity: 0;
+    }
+}
+
+@keyframes listFloater1 {
+
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(-8deg);
+        opacity: 0.72;
+    }
+
+    50% {
+        transform: translate(-6px, -10px) rotate(-16deg);
+        opacity: 1;
+    }
+}
+
+@keyframes listFloater2 {
+
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(8deg);
+        opacity: 0.72;
+    }
+
+    50% {
+        transform: translate(7px, -11px) rotate(16deg);
+        opacity: 1;
+    }
+}
+
+@keyframes listFloater3 {
+
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(-4deg);
+        opacity: 0.65;
+    }
+
+    50% {
+        transform: translate(5px, 8px) rotate(8deg);
+        opacity: 0.95;
+    }
+}
+
+@keyframes recentRadarRipple {
+    0% {
+        transform: scale(0.58);
+        opacity: 0.75;
+    }
+
+    100% {
+        transform: scale(1.65);
+        opacity: 0;
+    }
+}
+
+@keyframes recentDialSweep {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes recentStreamLeft {
+
+    0%,
+    100% {
+        transform: translateX(0px) translateY(0px);
+        opacity: 0.68;
+    }
+
+    50% {
+        transform: translateX(8px) translateY(-3px);
+        opacity: 1;
+    }
+}
+
+@keyframes recentStreamRight {
+
+    0%,
+    100% {
+        transform: translateX(0px) translateY(0px);
+        opacity: 0.68;
+    }
+
+    50% {
+        transform: translateX(-8px) translateY(-3px);
+        opacity: 1;
+    }
+}
+
+@keyframes authGateOrbit {
+    from {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}
+
+@keyframes authGateOrbitReverse {
+    from {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+
+    to {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+}
+
+@keyframes authGateScan {
+    0% {
+        transform: translateY(-18px);
+        opacity: 0;
+    }
+
+    18% {
+        opacity: 0.95;
+    }
+
+    82% {
+        opacity: 0.95;
+    }
+
+    100% {
+        transform: translateY(78px);
+        opacity: 0;
+    }
+}
+
+@keyframes authGateShieldFloat {
+
+    0%,
+    100% {
+        transform: translateY(0px);
+    }
+
+    50% {
+        transform: translateY(-6px);
+    }
+}
+
+@keyframes browser-guide-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.85) translateY(20px);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+@keyframes browser-guide-arrow-bounce {
+
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(10px);
+    }
+}
+
+@keyframes pvSkeletonSlideIn {
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes pvSkeletonShimmer {
+    0% {
+        transform: translateX(-25%);
+    }
+
+    100% {
+        transform: translateX(75%);
+    }
+}
+
+@keyframes stat-pulse-anim {
+
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgba(var(--primary-rgb), 0.4);
+    }
+
+    50% {
+        box-shadow: 0 0 0 6px rgba(var(--primary-rgb), 0);
+    }
+}
+
+@keyframes gbBubbleBackFloat {
+
+    0%,
+    100% {
+        transform: translate(12px, -8px) rotate(6deg);
+    }
+
+    50% {
+        transform: translate(16px, -13px) rotate(9deg);
+    }
+}
+
+@keyframes gbScanSweep {
+    0% {
+        transform: translateY(-16px);
+        opacity: 0;
+    }
+
+    18% {
+        opacity: 0.95;
+    }
+
+    82% {
+        opacity: 0.95;
+    }
+
+    100% {
+        transform: translateY(64px);
+        opacity: 0;
+    }
+}
+
+@keyframes shimmerSweep {
+    0% {
+        left: -60%;
+        opacity: 0;
+    }
+
+    10% {
+        opacity: 1;
+    }
+
+    90% {
+        opacity: 1;
+    }
+
+    100% {
+        left: 120%;
+        opacity: 0;
+    }
+}
+
+@keyframes danger-pulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.4);
+    }
+
+    70% {
+        box-shadow: 0 0 0 10px rgba(231, 76, 60, 0);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 rgba(231, 76, 60, 0);
+    }
+}
+
+@keyframes searchBtnPulse {
+    0% {
+        box-shadow: 0 6px 16px rgba(var(--primary-rgb), 0.35), 0 0 0 0 rgba(var(--primary-rgb), 0.45);
+    }
+
+    70% {
+        box-shadow: 0 8px 22px rgba(var(--primary-rgb), 0.4), 0 0 0 12px rgba(var(--primary-rgb), 0);
+    }
+
+    100% {
+        box-shadow: 0 6px 16px rgba(var(--primary-rgb), 0.35), 0 0 0 0 rgba(var(--primary-rgb), 0);
+    }
+}
+
+@keyframes uploadZoneIn {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes uploadZoneOut {
+    from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.98);
+    }
+}
+
+.upload-form>.file-drop-zone,
+.upload-form>.link-upload-zone,
+.upload-form>.selected-file-info,
+.upload-form>.upload-progress,
+#selected-file-info,
+#upload-progress {
+    transform-origin: center top;
+}
+
+@keyframes uploadProgressIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+        max-height: 0;
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+        max-height: 200px;
+    }
+}
+
+@keyframes uploadProgressOut {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+        max-height: 200px;
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(-8px);
+        max-height: 0;
+    }
+}
+
+@keyframes uploadPanelIn {
+    from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes uploadPanelOut {
+    from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(12px) scale(0.97);
+    }
+}
+
+@keyframes uploadFileInfoIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes uploadFileInfoOut {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+}
+
+@keyframes celebrationContentIn {
+    from {
+        opacity: 0;
+        transform: scale(0.6) translateY(30px);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+@keyframes celebrationContentOut {
+    from {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: scale(0.8) translateY(-20px);
+    }
+}
+
+@keyframes celebrationIconBounce {
+    0% {
+        transform: scale(0);
+        opacity: 0;
+    }
+
+    50% {
+        transform: scale(1.2);
+    }
+
+    70% {
+        transform: scale(0.9);
+    }
+
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+@keyframes celebrationConfettiFall {
+    0% {
+        transform: translateY(-10vh) rotate(0deg);
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateY(110vh) rotate(720deg);
+        opacity: 0;
+    }
+}
+
+@keyframes celebrationSparkle {
+
+    0%,
+    100% {
+        opacity: 0;
+        transform: scale(0) rotate(0deg);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1) rotate(180deg);
+    }
+}
+
+@keyframes celebrationRingExpand {
+    0% {
+        transform: scale(0);
+        opacity: 0.8;
+    }
+
+    100% {
+        transform: scale(2.5);
+        opacity: 0;
+    }
+}
+
+@keyframes tutorialSpotlightPulse {
+
+    0%,
+    100% {
+        box-shadow: 0 0 0 4px rgba(var(--ring-rgb), 0.18), 0 0 18px rgba(var(--ring-rgb), 0.45), inset 0 0 14px rgba(var(--ring-rgb), 0.3);
+    }
+
+    50% {
+        box-shadow: 0 0 0 7px rgba(var(--ring-rgb), 0.1), 0 0 26px rgba(var(--ring-rgb), 0.6), inset 0 0 18px rgba(var(--ring-rgb), 0.4);
+    }
+}
+
+@keyframes oauthBgDrift {
+    0% {
+        transform: translate(0, 0) rotate(0deg);
+    }
+
+    100% {
+        transform: translate(30px, -20px) rotate(2deg);
+    }
+}
+
+@keyframes oauthGradientSlide {
+    0% {
+        background-position: 0% 0%;
+    }
+
+    100% {
+        background-position: 200% 0%;
+    }
+}
+
+@keyframes oauthIconFloat {
+
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-4px);
+    }
+}
+
+@keyframes oauthFadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(24px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes oauthLoaderSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes oauthLoadingDot {
+
+    0%,
+    70%,
+    100% {
+        opacity: 0.25;
+        transform: translateY(0);
+    }
+
+    35% {
+        opacity: 1;
+        transform: translateY(-3px);
+    }
+}
+
+@keyframes powFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes powIdlePulse {
+
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 0.78;
+        filter: drop-shadow(0 0 0 rgba(var(--pow-accent-rgb), 0));
+    }
+
+    50% {
+        transform: scale(1.08);
+        opacity: 1;
+        filter: drop-shadow(0 0 6px rgba(var(--pow-accent-rgb), 0.4));
+    }
+}
+
+@keyframes powWorkingPulse {
+
+    0%,
+    100% {
+        transform: scale(0.95);
+        opacity: 0.85;
+        filter: drop-shadow(0 0 3px rgba(var(--pow-accent-rgb), 0.25));
+    }
+
+    50% {
+        transform: scale(1.08);
+        opacity: 1;
+        filter: drop-shadow(0 0 9px rgba(var(--pow-accent-rgb), 0.55));
+    }
+}
+
+@keyframes powVerifyPulse {
+
+    0%,
+    100% {
+        transform: scale(0.94);
+        opacity: 0.8;
+    }
+
+    50% {
+        transform: scale(1.1);
+        opacity: 1;
+        filter: drop-shadow(0 0 10px rgba(var(--pow-accent-rgb), 0.65));
+    }
+}
+
+@keyframes powOrbitSpin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes powRingBreathe {
+
+    0%,
+    100% {
+        filter: drop-shadow(0 0 3px rgba(var(--pow-accent-rgb), 0.35));
+    }
+
+    50% {
+        filter: drop-shadow(0 0 8px rgba(var(--pow-accent-rgb), 0.75));
+    }
+}
+
+@keyframes powSheenPass {
+    0% {
+        opacity: 0;
+        transform: translateX(-120%) skewX(-18deg);
+    }
+
+    18% {
+        opacity: 0.9;
+    }
+
+    68% {
+        opacity: 0.9;
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateX(260%) skewX(-18deg);
+    }
+}
+
+@keyframes powSheenOnce {
+    0% {
+        opacity: 0;
+        transform: translateX(-120%) skewX(-18deg);
+    }
+
+    25% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateX(260%) skewX(-18deg);
+    }
+}
+
+@keyframes powBarShimmer {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+@keyframes powDoneRipple {
+    0% {
+        opacity: 0.78;
+        transform: scale(0.86);
+    }
+
+    100% {
+        opacity: 0;
+        transform: scale(1.62);
+    }
+}
+
+@keyframes powRankIn {
+    0% {
+        opacity: 0;
+        transform: translateY(4px) scale(0.94);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes powCheckIn {
+    0% {
+        transform: scale(0.2) rotate(-28deg);
+        opacity: 0;
+    }
+
+    65% {
+        transform: scale(1.16) rotate(4deg);
+        opacity: 1;
+    }
+
+    100% {
+        transform: scale(1) rotate(0deg);
+        opacity: 1;
+    }
+}
+
+@keyframes notif-highlight-pulse {
+
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 rgba(var(--primary-rgb, 46, 139, 87), 0.4);
+    }
+
+    50% {
+        box-shadow: 0 0 0 8px rgba(var(--primary-rgb, 46, 139, 87), 0);
+    }
+}
+
+@keyframes themeHintBounce {
+
+    0%,
+    100% {
+        transform: translateX(-50%) translateY(0);
+    }
+
+    50% {
+        transform: translateX(-50%) translateY(-4px);
+    }
+}
+
+@keyframes progressBakeStripe {
+    from {
+        background-position: 0 0;
+    }
+
+    to {
+        background-position: 1rem 0;
+    }
+}
+
+@keyframes progressBakeFlicker {
+
+    0%,
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.7;
+        transform: scale(1.15);
+    }
+}
+
+@keyframes powPenaltyPulse {
+
+    0%,
+    100% {
+        box-shadow: 0 0 0 1px rgba(255, 152, 0, 0.2), 0 0 10px rgba(255, 152, 0, 0.08);
+    }
+
+    50% {
+        box-shadow: 0 0 0 1px rgba(255, 152, 0, 0.45), 0 0 20px rgba(255, 152, 0, 0.22);
+    }
+}
+
+@keyframes powPenaltyIn {
+    0% {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.96);
+    }
+
+    60% {
+        opacity: 1;
+        transform: translateY(1px) scale(1.02);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes powPenaltyBolt {
+
+    0%,
+    100% {
+        transform: scale(1) rotate(0deg);
+        opacity: 1;
+    }
+
+    40% {
+        transform: scale(1.18) rotate(-8deg);
+        opacity: 0.85;
+    }
+
+    70% {
+        transform: scale(1.05) rotate(5deg);
+        opacity: 1;
+    }
+}
+
+@keyframes powCaptchaShake {
+
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+
+    20%,
+    60% {
+        transform: translateX(-5px);
+    }
+
+    40%,
+    80% {
+        transform: translateX(5px);
+    }
+}
+
+@keyframes powCharWave {
+
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    45% {
+        transform: translateY(-4px);
+    }
+}
+
+@keyframes powCharPulse {
+
+    0%,
+    100% {
+        opacity: 0.35;
+        transform: translateY(0);
+    }
+
+    50% {
+        opacity: 0.85;
+        transform: translateY(-2px);
+    }
+}
+
+@keyframes powLitePulse {
+
+    0%,
+    100% {
+        opacity: 0.78;
+        transform: scale(0.96);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1.06);
+    }
+}
+
+@keyframes powCharStamp {
+    0% {
+        transform: translateY(-10px) scale(1.65) rotate(-12deg);
+        opacity: 0.25;
+    }
+
+    65% {
+        transform: translateY(1px) scale(0.96) rotate(3deg);
+        opacity: 1;
+    }
+
+    100% {
+        transform: translateY(0) scale(1) rotate(0deg);
+        opacity: 1;
+    }
+}
+
+@keyframes powSigPenaltyPop {
+    0% {
+        transform: translateY(-50%) rotate(-18deg) scale(1.55);
+        opacity: 0;
+    }
+
+    100% {
+        transform: translateY(-50%) rotate(-4deg) scale(1);
+        opacity: 1;
+    }
+}

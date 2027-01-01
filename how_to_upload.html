@@ -5,11 +5,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>如何上传文件 | 生科树洞</title>
+    <meta name="theme-color" content="#2E8B57">
+    <link rel="icon" href="favicon.png" type="image/png">
+    <link rel="stylesheet" href="lib/fontawesome/css/all.min.css">
     <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/animations.css">
     <link rel="stylesheet" href="css/layout.css">
     <link rel="stylesheet" href="css/components.css">
     <link rel="stylesheet" href="css/pages.css">
-    <link rel="stylesheet" href="https://cdn.jsdmirror.com/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="css/page-viewer.css">
+    <link rel="stylesheet" href="css/treehole.css">
+    <script src="js/theme-init.js"></script>
 </head>
 
 <body>
@@ -18,66 +24,70 @@
     <nav class="top-nav">
         <div class="nav-container">
             <div class="logo-section">
-                <div class="logo-icon">
-                    <i class="fas fa-tree"></i>
-                </div>
+                <div class="logo-icon"><i class="fas fa-tree"></i></div>
                 <div class="logo-text">
                     <span class="main-title">生科树洞</span>
                     <span class="sub-title">使用须知</span>
                 </div>
             </div>
-            <div class="nav-actions">
-                <button id="theme-toggle" class="icon-btn" title="切换主题">
-                    <i class="fas fa-moon"></i>
+            <div class="nav-actions-container">
+                <div class="nav-actions">
+                    <div class="nav-icon-buttons">
+                        <div class="theme-switcher">
+                            <button type="button" id="theme-toggle" class="icon-btn" title="切换主题" aria-label="切换主题">
+                                <i class="fas fa-sun"></i>
+                                <span class="theme-toggle-label">主题</span>
+                            </button>
+                            <div id="theme-menu" class="theme-menu"></div>
+                        </div>
+                        <a href="index.html" class="primary-btn">
+                            <i class="fas fa-arrow-left"></i>
+                            <span>返回首页</span>
+                        </a>
+                    </div>
+                </div>
+                <button type="button" id="mobile-menu-toggle" class="icon-btn" aria-label="更多操作">
+                    <i class="fas fa-ellipsis-v"></i>
                 </button>
-                <a href="index.html" class="primary-btn">
-                    <i class="fas fa-arrow-left"></i>
-                    <span>返回首页</span>
-                </a>
             </div>
         </div>
     </nav>
 
     <main class="main-content container" style="padding-top: 100px;">
         <section class="page-content">
-            <h1 class="section-title text-gradient">如何上传与分享</h1>
+            <h1 class="section-title text-gradient">文件上传指南</h1>
             <div class="content-box">
                 <p class="text-secondary">欢迎为生科树洞贡献宝贵的学习资料！请遵循以下简单步骤，将你的知识分享给更多需要的人。</p>
 
-                <div class="step-item">
-                    <div class="step-number">1</div>
-                    <div class="step-content">
-                        <h3><i class="fas fa-key"></i> 口令验证</h3>
-                        <p>为了保证社区的私密性和安全性，访问上传功能需要口令。请在首页的验证区域输入指定口令。如果你不知道口令，请联系社区管理员或推荐人。</p>
+                <div class="rule-item">
+                    <div class="rule-content">
+                        <h3><i class="fas fa-key"></i>第一步：口令验证</h3>
+                        <p>为了保证社区的私密性和安全性，访问和上传需要口令。请在首页点击“口令验证”输入指定口令。如果你不知道口令，请联系社区管理员或推荐人。</p>
                     </div>
                 </div>
 
-                <div class="step-item">
-                    <div class="step-number">2</div>
-                    <div class="step-content">
-                        <h3><i class="fas fa-upload"></i> 访问上传页面</h3>
-                        <p>口令验证成功后，你将在页面上看到一个醒目的“上传资料”按钮。点击此按钮，即可进入文件上传专用页面。</p>
+                <div class="rule-item">
+                    <div class="rule-content">
+                        <h3><i class="fas fa-cloud-upload-alt"></i>第二步：进入上传区</h3>
+                        <p>口令验证成功后，页面下方会出现“上传资料”按钮。你在当前浏览哪个目录，上传页会自动帮你默认选中该目录。</p>
                     </div>
                 </div>
 
-                <div class="step-item">
-                    <div class="step-number">3</div>
-                    <div class="step-content">
-                        <h3><i class="fas fa-file-arrow-up"></i> 选择并上传文件</h3>
-                        <p>在上传页面，你可以点击“选择文件”按钮或将文件直接拖拽到指定区域。选择好文件后，系统会自动开始上传。请耐心等待上传完成的提示。</p>
+                <div class="rule-item">
+                    <div class="rule-content">
+                        <h3><i class="fas fa-file-import"></i>第三步：选择目录并上传</h3>
+                        <p>在上传页可以直接把文件或整个文件夹拖进上传区（支持继续追加），也可以点击上方目录选择器浏览、搜索或新建目标文件夹。单个文件最大支持 <strong>300MB</strong>，默认会自动将 JPG/PNG 图片转为 WebP（可手动关闭）。</p>
                     </div>
                 </div>
 
-                <div class="step-item">
-                    <div class="step-number">4</div>
-                    <div class="step-content">
-                        <h3><i class="fas fa-book-reader"></i> 遵守分享规范</h3>
+                <div class="rule-item">
+                    <div class="rule-content">
+                        <h3><i class="fas fa-book-reader"></i>第四步：遵守分享规范</h3>
                         <p>上传前，请务必确认你的文件符合<a href="sharing_rules.html">分享规范</a>。这有助于我们共同维护一个高质量、有价值的资源库。</p>
                     </div>
                 </div>
 
-                <a href="index.html" class="primary-btn" style="margin-top: 2rem;"><i class="fas fa-arrow-left"></i>
-                    返回首页</a>
+                <a href="index.html" class="primary-btn" style="margin-top: 2rem;"><i class="fas fa-arrow-left"></i> 返回首页</a>
             </div>
         </section>
     </main>
@@ -98,17 +108,39 @@
             <div class="footer-section">
                 <h3>联系站长</h3>
                 <div class="social-links">
-                    <a href="https://blog.zygame1314.com" class="social-link"><i class="fas fa-home"></i></a>
+                    <a href="https://blog.zygame1314.com" target="_blank" rel="noopener noreferrer" class="social-link"><i class="fas fa-home"></i></a>
                     <a href="mailto:zygame1314@gmail.com" class="social-link"><i class="fas fa-envelope"></i></a>
                 </div>
             </div>
         </div>
         <div class="footer-bottom">
-            <p>&copy; 2025 生科树洞学习资料共享平台 | 知识传承，永不止步</p>
+            <p>&copy; 2025-2027 生科树洞学习资料共享平台 | 知识传承，永不止步</p>
         </div>
     </footer>
 
-    <script src="script.js"></script>
+    <script src="js/particles.js"></script>
+    <script src="js/utils.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof initThemeSwitcher === 'function') initThemeSwitcher();
+            if (typeof createParticleBackground === 'function') createParticleBackground();
+            const toggle = document.getElementById('mobile-menu-toggle');
+            const navActions = document.querySelector('.nav-actions');
+            if (toggle && navActions) {
+                toggle.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    const open = navActions.classList.toggle('active');
+                    toggle.classList.toggle('menu-open', open);
+                });
+                document.addEventListener('click', function (e) {
+                    if (navActions.classList.contains('active') && !navActions.contains(e.target) && !toggle.contains(e.target)) {
+                        navActions.classList.remove('active');
+                        toggle.classList.remove('menu-open');
+                    }
+                });
+            }
+        });
+    </script>
 </body>
 
 </html>
