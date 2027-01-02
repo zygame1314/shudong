@@ -118,16 +118,16 @@ function createMockR2(initialObjects = {}) {
         const obj = objects.get(key);
         return obj ? { key, httpMetadata: obj.httpMetadata } : null;
       },
+      async get(key) {
+        const obj = objects.get(key);
+        return obj ? { key, body: obj.body, httpMetadata: obj.httpMetadata } : null;
+      },
       async put(key, body, opts = {}) {
-        if (opts.copySource) {
-          const src = objects.get(opts.copySource);
-          objects.set(key, {
-            body: src ? src.body : body,
-            httpMetadata: opts.httpMetadata || (src ? src.httpMetadata : undefined),
-          });
-        } else {
-          objects.set(key, { body, httpMetadata: opts.httpMetadata });
-        }
+        // Cloudflare Workers R2Bucket.put does NOT support opts.copySource; null writes empty body.
+        objects.set(key, {
+          body: body ?? '',
+          httpMetadata: opts.httpMetadata,
+        });
       },
       async delete(keys) {
         const list = Array.isArray(keys) ? keys : [keys];
@@ -303,8 +303,9 @@ test('Case 2: PUT /api/files renaming "a_b/" preserves sibling "axb/sibling.txt"
   assert.equal(res.status, 200);
   assert.equal(res.json.success, true);
 
-  // Renamed directory and its file moved cleanly
+  // Renamed directory and its file moved cleanly with content preserved
   assert.equal(r2Harness.objects.has('renamed/target.txt'), true);
+  assert.equal(r2Harness.objects.get('renamed/target.txt').body, 'target-content');
   assert.equal(r2Harness.objects.has('a_b/target.txt'), false);
 
   // Sibling "axb/sibling.txt" and case-variant "A_B/upper.txt" must be untouched in R2 and D1
@@ -383,8 +384,9 @@ test('Case 4: POST /api/files moving "m_n/" to "dest/" preserves sibling "mxn/si
   assert.equal(res.status, 200);
   assert.equal(res.json.success, true);
 
-  // Moved directory and file exist under dest/
+  // Moved directory and file exist under dest/ with content preserved
   assert.equal(r2Harness.objects.has('dest/m_n/file.txt'), true);
+  assert.equal(r2Harness.objects.get('dest/m_n/file.txt').body, 'mn-content');
   assert.equal(r2Harness.objects.has('m_n/file.txt'), false);
 
   // Sibling "mxn/sibling.txt" must be completely preserved

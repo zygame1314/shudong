@@ -660,15 +660,25 @@ async function runWithConcurrency(items, concurrency, workerFn) {
   }
 }
 
+async function copyR2Object(R2_BUCKET, sourceKey, destinationKey) {
+  const sourceObject = await R2_BUCKET.get(sourceKey);
+  if (sourceObject === null) {
+    return false;
+  }
+  const putOptions = {};
+  if (sourceObject.httpMetadata !== undefined) {
+    putOptions.httpMetadata = sourceObject.httpMetadata;
+  }
+  if (sourceObject.customMetadata !== undefined) {
+    putOptions.customMetadata = sourceObject.customMetadata;
+  }
+  await R2_BUCKET.put(destinationKey, sourceObject.body, putOptions);
+  return true;
+}
+
 async function copyR2ObjectsInParallel(R2_BUCKET, r2ObjectsToCopy, concurrency = R2_COPY_CONCURRENCY) {
   await runWithConcurrency(r2ObjectsToCopy, concurrency, async ({ source, destination }) => {
-    const head = await R2_BUCKET.head(source);
-    if (head) {
-      await R2_BUCKET.put(destination, null, {
-        copySource: source,
-        httpMetadata: head.httpMetadata
-      });
-    }
+    await copyR2Object(R2_BUCKET, source, destination);
   });
 }
 
@@ -765,6 +775,14 @@ export async function onRequestPut({ request, env, waitUntil }) {
         headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
       });
     }
+    const destCheckStmt = DB.prepare('SELECT key FROM files WHERE key = ?');
+    const destExists = await destCheckStmt.bind(newKey).first();
+    if (destExists) {
+      return new Response(JSON.stringify({ success: false, error: 'An item with the same name already exists.' }), {
+        status: 409,
+        headers: addCorsHeaders({ 'Content-Type': 'application/json' }),
+      });
+    }
     if (isDirectory) {
       const escapedPrefix = `${escapeLikePattern(key)}%`;
       const listStmt = DB.prepare("SELECT * FROM files WHERE key LIKE ? ESCAPE '\\'");
@@ -792,14 +810,10 @@ export async function onRequestPut({ request, env, waitUntil }) {
         .map(o => o.source);
       await scheduleR2Delete(R2_BUCKET, keysToDelete, waitUntil);
     } else {
-      const head = await R2_BUCKET.head(key);
-      if (head === null) {
+      const copied = await copyR2Object(R2_BUCKET, key, newKey);
+      if (!copied) {
         return new Response(JSON.stringify({ success: false, error: 'File not found in R2' }), { status: 404, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
       }
-      await R2_BUCKET.put(newKey, null, {
-        copySource: key,
-        httpMetadata: head.httpMetadata
-      });
       const stmt = DB.prepare('UPDATE files SET key = ?, name = ? WHERE key = ?');
       await stmt.bind(newKey, newName, key).run();
       if (key !== newKey) {
@@ -857,8 +871,8 @@ async function flushPendingSingleFileMoves({ pendingFiles, destinationPath, DB, 
 
   await runWithConcurrency(batch, R2_COPY_CONCURRENCY, async (entry) => {
     try {
-      const head = await R2_BUCKET.head(entry.sourceKey);
-      if (head === null) {
+      const copied = await copyR2Object(R2_BUCKET, entry.sourceKey, entry.newBaseKey);
+      if (!copied) {
         results[entry.index] = {
           sourceKey: entry.sourceKey,
           success: false,
@@ -867,10 +881,6 @@ async function flushPendingSingleFileMoves({ pendingFiles, destinationPath, DB, 
         };
         return;
       }
-      await R2_BUCKET.put(entry.newBaseKey, null, {
-        copySource: entry.sourceKey,
-        httpMetadata: head.httpMetadata
-      });
       copiedFiles.push(entry);
     } catch (error) {
       console.error(`Error copying file ${entry.sourceKey}:`, error);
@@ -1144,14 +1154,10 @@ export async function onRequestPost({ request, env, waitUntil }) {
       });
       await scheduleR2Delete(R2_BUCKET, keysToDelete, waitUntil);
     } else {
-      const head = await R2_BUCKET.head(sourceKey);
-      if (head === null) {
+      const copied = await copyR2Object(R2_BUCKET, sourceKey, newBaseKey);
+      if (!copied) {
         return new Response(JSON.stringify({ success: false, error: 'File not found in R2' }), { status: 404, headers: addCorsHeaders({ 'Content-Type': 'application/json' }) });
       }
-      await R2_BUCKET.put(newBaseKey, null, {
-        copySource: sourceKey,
-        httpMetadata: head.httpMetadata
-      });
       const stmt = DB.prepare('UPDATE files SET key = ?, parent_path = ? WHERE key = ?');
       await stmt.bind(newBaseKey, destinationPath, sourceKey).run();
       await scheduleR2Delete(R2_BUCKET, [sourceKey], waitUntil);

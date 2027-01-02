@@ -133,22 +133,72 @@ function createMockD1(initialRows = []) {
   };
 }
 
+async function readMockBodyBytes(body) {
+  if (body === null || body === undefined) {
+    return new Uint8Array(0);
+  }
+  if (body instanceof Uint8Array) {
+    return new Uint8Array(body);
+  }
+  if (body instanceof ArrayBuffer) {
+    return new Uint8Array(body);
+  }
+  if (ArrayBuffer.isView(body)) {
+    return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+  }
+  if (typeof body === 'string') {
+    return new TextEncoder().encode(body);
+  }
+  if (typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    const chunks = [];
+    let totalLength = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+      chunks.push(chunk);
+      totalLength += chunk.byteLength;
+    }
+    const merged = new Uint8Array(totalLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return merged;
+  }
+  throw new Error(`Unsupported mock R2 put body type: ${typeof body}`);
+}
+
 function createMockR2(initialObjects = {}, options = {}) {
   const {
     headDelayMs = 0,
+    getDelayMs = 0,
     putDelayMs = 0,
     deleteDelayMs = 0,
     failOnPutKey = null,
     failOnHeadKey = null,
+    failOnGetKey = null,
     deleteGate = null,
   } = options;
 
   const objects = new Map();
   for (const [key, value] of Object.entries(initialObjects)) {
-    objects.set(key, { httpMetadata: value.httpMetadata || { contentType: 'application/octet-stream' } });
+    const rawBody = value.body !== undefined ? value.body : `content:${key}`;
+    const bodyBytes =
+      rawBody instanceof Uint8Array
+        ? new Uint8Array(rawBody)
+        : new TextEncoder().encode(String(rawBody));
+    objects.set(key, {
+      bodyBytes,
+      httpMetadata: value.httpMetadata || { contentType: 'application/octet-stream' },
+      customMetadata: value.customMetadata,
+    });
   }
 
   const headCalls = [];
+  const getCalls = [];
   const putCalls = [];
   const deleteCalls = [];
   let inFlightCopyOps = 0;
@@ -157,6 +207,7 @@ function createMockR2(initialObjects = {}, options = {}) {
   return {
     objects,
     headCalls,
+    getCalls,
     putCalls,
     deleteCalls,
     get maxConcurrentCopyOps() {
@@ -173,12 +224,51 @@ function createMockR2(initialObjects = {}, options = {}) {
         if (failOnHeadKey && key === failOnHeadKey) {
           throw new Error(`Simulated R2 head failure for ${key}`);
         }
-        return objects.get(key) || null;
+        const entry = objects.get(key);
+        if (!entry) return null;
+        return {
+          key,
+          size: entry.bodyBytes.byteLength,
+          httpMetadata: entry.httpMetadata,
+          customMetadata: entry.customMetadata,
+        };
       } finally {
         inFlightCopyOps--;
       }
     },
-    async put(key, _body, opts = {}) {
+    async get(key) {
+      getCalls.push(key);
+      inFlightCopyOps++;
+      if (inFlightCopyOps > maxConcurrentCopyOps) {
+        maxConcurrentCopyOps = inFlightCopyOps;
+      }
+      try {
+        if (getDelayMs > 0) await sleep(getDelayMs);
+        if (failOnGetKey && key === failOnGetKey) {
+          throw new Error(`Simulated R2 get failure for ${key}`);
+        }
+        const entry = objects.get(key);
+        if (!entry) return null;
+        const snapshot = new Uint8Array(entry.bodyBytes);
+        return {
+          key,
+          size: snapshot.byteLength,
+          httpMetadata: entry.httpMetadata,
+          customMetadata: entry.customMetadata,
+          body: new ReadableStream({
+            start(controller) {
+              if (snapshot.byteLength > 0) {
+                controller.enqueue(snapshot);
+              }
+              controller.close();
+            },
+          }),
+        };
+      } finally {
+        inFlightCopyOps--;
+      }
+    },
+    async put(key, body, opts = {}) {
       putCalls.push({ key, opts });
       inFlightCopyOps++;
       if (inFlightCopyOps > maxConcurrentCopyOps) {
@@ -186,10 +276,16 @@ function createMockR2(initialObjects = {}, options = {}) {
       }
       try {
         if (putDelayMs > 0) await sleep(putDelayMs);
-        if (failOnPutKey && (key === failOnPutKey || opts.copySource === failOnPutKey)) {
+        if (failOnPutKey && key === failOnPutKey) {
           throw new Error(`Simulated R2 put failure for ${key}`);
         }
-        objects.set(key, { httpMetadata: opts.httpMetadata });
+        // Cloudflare Workers R2Bucket.put does NOT support opts.copySource; null writes 0 bytes.
+        const bodyBytes = await readMockBodyBytes(body);
+        objects.set(key, {
+          bodyBytes,
+          httpMetadata: opts.httpMetadata,
+          customMetadata: opts.customMetadata,
+        });
       } finally {
         inFlightCopyOps--;
       }
@@ -295,7 +391,7 @@ test('PUT /api/files directory rename skips directory probes, copies in parallel
 
   const db = createMockD1(rows);
   const r2 = createMockR2(r2Objects, {
-    headDelayMs: 5,
+    getDelayMs: 5,
     putDelayMs: 5,
     deleteGate,
   });
@@ -323,9 +419,10 @@ test('PUT /api/files directory rename skips directory probes, copies in parallel
   assert.equal(payload.success, true);
 
   // Zero directory rows probed or put in R2
-  assert.equal(r2.headCalls.length, 18);
+  assert.equal(r2.getCalls.length, 18);
+  assert.equal(r2.headCalls.length, 0);
   assert.equal(r2.putCalls.length, 18);
-  assert.equal(r2.headCalls.some((k) => k.endsWith('/')), false);
+  assert.equal(r2.getCalls.some((k) => k.endsWith('/')), false);
   assert.equal(r2.putCalls.some((c) => c.key.endsWith('/')), false);
 
   // Bounded parallelism verified
@@ -335,12 +432,17 @@ test('PUT /api/files directory rename skips directory probes, copies in parallel
     `Expected concurrency <= ${R2_COPY_CONCURRENCY}, got ${r2.maxConcurrentCopyOps}`
   );
 
-  // httpMetadata preserved on copied objects
+  // httpMetadata and actual object bytes preserved on copied objects
   for (const putCall of r2.putCalls) {
     assert.ok(putCall.key.startsWith('archive/'));
     assert.equal(putCall.opts.httpMetadata.contentType, 'text/plain');
     assert.match(putCall.opts.httpMetadata.cacheControl, /^public, max-age=\d+$/);
+    assert.equal(putCall.opts.copySource, undefined);
   }
+  assert.equal(
+    new TextDecoder().decode(r2.objects.get('archive/sub-0/file-0000.txt').bodyBytes),
+    'content:projects/sub-0/file-0000.txt'
+  );
 
   // D1 updated for both directories and files
   assert.equal(db.rows.has('archive/'), true);
@@ -391,8 +493,9 @@ test('POST /api/files directory move skips directory probes, runs bounded parall
   assert.equal(payload.success, true);
 
   // Zero directory probes
-  assert.equal(r2.headCalls.length, 2150);
-  assert.equal(r2.headCalls.some((k) => k.endsWith('/')), false);
+  assert.equal(r2.getCalls.length, 2150);
+  assert.equal(r2.headCalls.length, 0);
+  assert.equal(r2.getCalls.some((k) => k.endsWith('/')), false);
 
   await tracker.flush();
 
@@ -413,9 +516,9 @@ test('Directory rename and move abort D1 updates and skip deleting source object
   {
     const db = createMockD1(fixture.rows);
     const r2 = createMockR2(fixture.r2Objects, {
-      headDelayMs: 2,
+      getDelayMs: 2,
       putDelayMs: 2,
-      failOnPutKey: 'safe/sub-1/file-0005.txt',
+      failOnPutKey: 'safe-renamed/sub-1/file-0005.txt',
     });
     const tracker = createWaitUntilTracker();
 
@@ -440,9 +543,9 @@ test('Directory rename and move abort D1 updates and skip deleting source object
   {
     const db = createMockD1(fixture.rows);
     const r2 = createMockR2(fixture.r2Objects, {
-      headDelayMs: 2,
+      getDelayMs: 2,
       putDelayMs: 2,
-      failOnHeadKey: 'safe/sub-0/file-0004.txt',
+      failOnGetKey: 'safe/sub-0/file-0004.txt',
     });
     const tracker = createWaitUntilTracker();
 
@@ -558,7 +661,7 @@ test('POST /api/files batch move (sourceKeys) handles mixed files/folders and pa
       'other/file1.txt': { httpMetadata: { contentType: 'text/plain' } },
       'folder/nested.txt': { httpMetadata: { contentType: 'text/plain' } },
     },
-    { headDelayMs: 3, putDelayMs: 3 }
+    { getDelayMs: 3, putDelayMs: 3 }
   );
   const env = { AUTH_PASSWORD, ADMIN_PASSWORD, DB: db, R2_bucket: r2 };
   const tracker = createWaitUntilTracker();
@@ -598,7 +701,8 @@ test('POST /api/files batch move (sourceKeys) handles mixed files/folders and pa
   assert.equal(body.results[5].success, true);
 
   // Directory row was not probed in R2
-  assert.equal(r2.headCalls.includes('folder/'), false);
+  assert.equal(r2.getCalls.includes('folder/'), false);
+  assert.equal(r2.headCalls.length, 0);
 
   await tracker.flush();
 
@@ -606,6 +710,14 @@ test('POST /api/files batch move (sourceKeys) handles mixed files/folders and pa
   assert.equal(db.rows.has('dest/file2.txt'), true);
   assert.equal(db.rows.has('dest/folder/'), true);
   assert.equal(db.rows.has('dest/folder/nested.txt'), true);
+  assert.equal(
+    new TextDecoder().decode(r2.objects.get('dest/file1.txt').bodyBytes),
+    'content:file1.txt'
+  );
+  assert.equal(
+    new TextDecoder().decode(r2.objects.get('dest/folder/nested.txt').bodyBytes),
+    'content:folder/nested.txt'
+  );
   assert.equal(r2.objects.has('file1.txt'), false);
   assert.equal(r2.objects.has('folder/nested.txt'), false);
   // Conflicting sources remain untouched
@@ -723,7 +835,7 @@ test('Benchmark & regression: 100-file, 10-subdir folder achieves >= 4x speedup 
   // Baseline: serial loop including directory rows + blocking delete
   const runBaselineSerial = async () => {
     const r2 = createMockR2(fixture.r2Objects, {
-      headDelayMs: r2LatencyMs,
+      getDelayMs: r2LatencyMs,
       putDelayMs: r2LatencyMs,
       deleteDelayMs: r2LatencyMs,
     });
@@ -732,21 +844,21 @@ test('Benchmark & regression: 100-file, 10-subdir folder achieves >= 4x speedup 
     for (const item of fixture.rows) {
       const dest = item.key.replace('bench/', 'bench-renamed/');
       keysToDelete.push(item.key);
-      const head = await r2.head(item.key);
-      if (head) {
-        await r2.put(dest, null, { copySource: item.key, httpMetadata: head.httpMetadata });
+      const obj = await r2.get(item.key);
+      if (obj) {
+        await r2.put(dest, obj.body, { httpMetadata: obj.httpMetadata });
       }
     }
     await r2.delete(keysToDelete);
     const elapsedMs = performance.now() - start;
-    return { elapsedMs, headCount: r2.headCalls.length, putCount: r2.putCalls.length };
+    return { elapsedMs, getCount: r2.getCalls.length, putCount: r2.putCalls.length };
   };
 
   // Optimized PUT (rename)
   const runOptimizedPut = async () => {
     const db = createMockD1(fixture.rows);
     const r2 = createMockR2(fixture.r2Objects, {
-      headDelayMs: r2LatencyMs,
+      getDelayMs: r2LatencyMs,
       putDelayMs: r2LatencyMs,
       deleteDelayMs: r2LatencyMs,
     });
@@ -766,10 +878,10 @@ test('Benchmark & regression: 100-file, 10-subdir folder achieves >= 4x speedup 
     await tracker.flush();
     return {
       elapsedMs,
-      headCount: r2.headCalls.length,
+      getCount: r2.getCalls.length,
       putCount: r2.putCalls.length,
       maxConcurrency: r2.maxConcurrentCopyOps,
-      dirProbes: r2.headCalls.filter((k) => k.endsWith('/')).length,
+      dirProbes: r2.getCalls.filter((k) => k.endsWith('/')).length,
     };
   };
 
@@ -777,7 +889,7 @@ test('Benchmark & regression: 100-file, 10-subdir folder achieves >= 4x speedup 
   const runOptimizedPost = async () => {
     const db = createMockD1(fixture.rows);
     const r2 = createMockR2(fixture.r2Objects, {
-      headDelayMs: r2LatencyMs,
+      getDelayMs: r2LatencyMs,
       putDelayMs: r2LatencyMs,
       deleteDelayMs: r2LatencyMs,
     });
@@ -797,10 +909,10 @@ test('Benchmark & regression: 100-file, 10-subdir folder achieves >= 4x speedup 
     await tracker.flush();
     return {
       elapsedMs,
-      headCount: r2.headCalls.length,
+      getCount: r2.getCalls.length,
       putCount: r2.putCalls.length,
       maxConcurrency: r2.maxConcurrentCopyOps,
-      dirProbes: r2.headCalls.filter((k) => k.endsWith('/')).length,
+      dirProbes: r2.getCalls.filter((k) => k.endsWith('/')).length,
     };
   };
 
@@ -812,19 +924,92 @@ test('Benchmark & regression: 100-file, 10-subdir folder achieves >= 4x speedup 
   const postSpeedup = baseline.elapsedMs / postResult.elapsedMs;
 
   console.log(
-    `[Benchmark 100 files + 10 subdirs] Baseline: ${baseline.elapsedMs.toFixed(1)}ms (${baseline.headCount} heads), ` +
-      `PUT: ${putResult.elapsedMs.toFixed(1)}ms (${putResult.headCount} heads, ${putSpeedup.toFixed(2)}x speedup, maxConcurrency=${putResult.maxConcurrency}), ` +
-      `POST: ${postResult.elapsedMs.toFixed(1)}ms (${postResult.headCount} heads, ${postSpeedup.toFixed(2)}x speedup, maxConcurrency=${postResult.maxConcurrency})`
+    `[Benchmark 100 files + 10 subdirs] Baseline: ${baseline.elapsedMs.toFixed(1)}ms (${baseline.getCount} gets), ` +
+      `PUT: ${putResult.elapsedMs.toFixed(1)}ms (${putResult.getCount} gets, ${putSpeedup.toFixed(2)}x speedup, maxConcurrency=${putResult.maxConcurrency}), ` +
+      `POST: ${postResult.elapsedMs.toFixed(1)}ms (${postResult.getCount} gets, ${postSpeedup.toFixed(2)}x speedup, maxConcurrency=${postResult.maxConcurrency})`
   );
 
   // Regression assertions
-  assert.equal(baseline.headCount, 111); // 100 files + 1 root dir + 10 subdirs
-  assert.equal(putResult.headCount, 100);
-  assert.equal(postResult.headCount, 100);
+  assert.equal(baseline.getCount, 111); // 100 files + 1 root dir + 10 subdirs
+  assert.equal(putResult.getCount, 100);
+  assert.equal(postResult.getCount, 100);
   assert.equal(putResult.dirProbes, 0);
   assert.equal(postResult.dirProbes, 0);
   assert.ok(putResult.maxConcurrency > 1 && putResult.maxConcurrency <= R2_COPY_CONCURRENCY);
   assert.ok(postResult.maxConcurrency > 1 && postResult.maxConcurrency <= R2_COPY_CONCURRENCY);
   assert.ok(putSpeedup >= 4, `Expected PUT speedup >= 4x, got ${putSpeedup.toFixed(2)}x`);
   assert.ok(postSpeedup >= 4, `Expected POST speedup >= 4x, got ${postSpeedup.toFixed(2)}x`);
+});
+
+test('PUT /api/files single-file rename preserves binary image bytes and metadata, and rejects 409 conflicts safely', async () => {
+  const imageBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+  const existingBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+  const db = createMockD1([
+    {
+      key: '学长群相册/回忆录/未命名.jpg',
+      name: '未命名.jpg',
+      parent_path: '学长群相册/回忆录/',
+      is_directory: 0,
+      size: imageBytes.byteLength,
+    },
+    {
+      key: '学长群相册/回忆录/已存在.png',
+      name: '已存在.png',
+      parent_path: '学长群相册/回忆录/',
+      is_directory: 0,
+      size: existingBytes.byteLength,
+    },
+  ]);
+  const r2 = createMockR2({
+    '学长群相册/回忆录/未命名.jpg': {
+      body: imageBytes,
+      httpMetadata: { contentType: 'image/jpeg' },
+      customMetadata: { source: 'album' },
+    },
+    '学长群相册/回忆录/已存在.png': {
+      body: existingBytes,
+      httpMetadata: { contentType: 'image/png' },
+    },
+  });
+  const env = { AUTH_PASSWORD, ADMIN_PASSWORD, DB: db, R2_bucket: r2 };
+  const tracker = createWaitUntilTracker();
+
+  // Conflict rename must fail with 409 without touching existing destination bytes
+  const conflictRes = await onRequestPut({
+    request: makeJsonRequest('PUT', {
+      key: '学长群相册/回忆录/未命名.jpg',
+      newName: '已存在.png',
+      adminPassword: ADMIN_PASSWORD,
+    }),
+    env,
+    waitUntil: tracker.waitUntil,
+  });
+  assert.equal(conflictRes.status, 409);
+  assert.deepEqual(r2.objects.get('学长群相册/回忆录/已存在.png').bodyBytes, existingBytes);
+  assert.deepEqual(r2.objects.get('学长群相册/回忆录/未命名.jpg').bodyBytes, imageBytes);
+
+  // Valid rename must preserve exact binary bytes, httpMetadata, and customMetadata
+  const okRes = await onRequestPut({
+    request: makeJsonRequest('PUT', {
+      key: '学长群相册/回忆录/未命名.jpg',
+      newName: '毕业合照.jpg',
+      adminPassword: ADMIN_PASSWORD,
+    }),
+    env,
+    waitUntil: tracker.waitUntil,
+  });
+  assert.equal(okRes.status, 200);
+  const okBody = await okRes.json();
+  assert.equal(okBody.success, true);
+
+  await tracker.flush();
+
+  assert.equal(r2.objects.has('学长群相册/回忆录/未命名.jpg'), false);
+  const renamedObj = r2.objects.get('学长群相册/回忆录/毕业合照.jpg');
+  assert.ok(renamedObj, 'Renamed R2 object must exist');
+  assert.deepEqual(renamedObj.bodyBytes, imageBytes);
+  assert.deepEqual(renamedObj.httpMetadata, { contentType: 'image/jpeg' });
+  assert.deepEqual(renamedObj.customMetadata, { source: 'album' });
+  assert.equal(db.rows.has('学长群相册/回忆录/毕业合照.jpg'), true);
+  assert.equal(db.rows.has('学长群相册/回忆录/未命名.jpg'), false);
 });
